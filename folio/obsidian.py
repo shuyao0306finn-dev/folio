@@ -2,19 +2,13 @@
 
 from __future__ import annotations
 
-import re
 import shutil
 from pathlib import Path
 
 import yaml
 
 from .config import Config
-
-UNSAFE = re.compile(r'[\\/:*?"<>|]')
-
-
-def safe_name(text: str, limit: int = 80) -> str:
-    return UNSAFE.sub("-", (text or "").strip())[:limit].strip(" .")
+from .util import display_stem
 
 
 def _split_front(text: str) -> tuple[dict, str]:
@@ -40,7 +34,7 @@ def vault_target(cfg: Config, category: str) -> Path:
 
 
 def write_note(cfg: Config, slug: str, paper: dict, zotero_key: str | None = None) -> Path:
-    summary = cfg.md_dir / f"{slug}.summary.md"
+    summary = cfg.md_path(slug, paper, "summary")
     if not summary.exists():
         raise FileNotFoundError(f"没有摘要文件：{summary}")
     meta, body = _split_front(summary.read_text(encoding="utf-8"))
@@ -81,7 +75,8 @@ def write_note(cfg: Config, slug: str, paper: dict, zotero_key: str | None = Non
         head, rest = body.split("\n", 1) if "\n" in body else (body, "")
         body = head + "\n\n" + "\n".join(extra) + "\n" + rest
 
-    # 文件名用 slug（与摘要同名），不依赖模型输出的题名：模型偶尔会给错标题
-    note = folder / f"{safe_name(slug)}.md"
+    # 文件名用「题名_第一作者」，不依赖模型输出的题名：模型偶尔会给错标题
+    stem = display_stem(paper.get("title") or slug, paper.get("author") or "")
+    note = folder / f"{stem}.md"
     note.write_text(f"---\n{front.strip()}\n---\n\n{body.lstrip()}", encoding="utf-8")
     return note

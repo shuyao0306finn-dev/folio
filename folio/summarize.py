@@ -9,19 +9,19 @@ import yaml
 from .config import Config
 from .llm import DeepSeek, LLMError
 from .state import State
-from .util import chunk_pages, parse_json_reply, reason, split_pages, write_json
+from .util import chunk_pages, parse_json_reply, reason, split_authors, split_pages, write_json
 
 YEAR = re.compile(r"(19|20)\d{2}")
 
 
-def _pick_source(cfg: Config, slug: str):
+def _pick_source(cfg: Config, slug: str, paper: dict):
     """优先用中文译文，但译文明显残缺时（上次翻译中断留下的）改用原文。
 
     译文比原文短太多基本只有一个原因：翻译中途失败或只写了一半。
     拿这种文本做摘要，模型会一本正经地总结残缺内容，比不做还糟。
     """
-    translated = cfg.md_dir / f"{slug}.zh.md"
-    raw = cfg.md_dir / f"{slug}.md"
+    translated = cfg.md_path(slug, paper, "zh")
+    raw = cfg.md_path(slug, paper, "md")
     if translated.exists() and translated.stat().st_size > 0:
         if not raw.exists():
             return translated, "zh"
@@ -98,7 +98,7 @@ def render(cfg: Config, paper: dict, data: dict) -> str:
     meta = {
         "title": candidate if _title_ok(original_title, candidate) else (original_title or candidate),
         "title_original": original_title or data.get("title_original"),
-        "authors": [paper["author"]] if paper.get("author") else [],
+        "authors": split_authors(paper.get("author") or ""),
         "year": _year(paper),
         "source": paper.get("source"),
         "database": paper.get("database"),
@@ -171,7 +171,7 @@ def summarize(cfg: Config, state: State, slugs: list[str] | None = None, force: 
         if state.done(slug, "summarize") and not force:
             stats["skipped"] += 1
             continue
-        source, lang = _pick_source(cfg, slug)
+        source, lang = _pick_source(cfg, slug, paper)
         if source is None:
             state.mark(slug, "summarize", ok=False, error="没有可用的 Markdown")
             stats["failed"] += 1
@@ -179,13 +179,16 @@ def summarize(cfg: Config, state: State, slugs: list[str] | None = None, force: 
             continue
 
         log(f"[摘要] {paper.get('title', slug)}（{'中文译文' if lang == 'zh' else '原文'}）")
-        if lang == "orig" and (cfg.md_dir / f"{slug}.zh.md").exists():
+        if lang == "orig" and cfg.md_path(slug, paper, "zh").exists():
             log("   译文比原文短太多，像是上次没译完，这次直接用原文摘要")
         try:
             data = _summarize_text(llm, cfg, source.read_text(encoding="utf-8"))
             write_json(cfg.meta_dir / f"{slug}.json", data)
-            out = cfg.md_dir / f"{slug}.summary.md"
+            out = cfg.md_path(slug, paper, "summary", fresh=True)
             out.write_text(render(cfg, paper, data), encoding="utf-8")
+            legacy = cfg.md_dir / f"{slug}.summary.md"
+            if legacy != out and legacy.exists():
+                legacy.unlink(missing_ok=True)
         except (LLMError, ValueError) as exc:
             state.mark(slug, "summarize", ok=False, error=reason(exc))
             stats["failed"] += 1

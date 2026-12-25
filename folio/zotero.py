@@ -92,7 +92,23 @@ class Zotero:
         return key
 
     # ---- 条目 ----
+    def find_by_slug(self, slug: str) -> str | None:
+        """按 extra 里的 Folio slug 找已有条目，避免重复建档。"""
+        marker = f"Folio slug: {slug}"
+        start = 0
+        while True:
+            data = self._request("GET", f"items/top?limit=100&start={start}").json()
+            if not data:
+                return None
+            for item in data:
+                if marker in str((item.get("data") or {}).get("extra") or ""):
+                    return item["key"]
+            if len(data) < 100:
+                return None
+            start += 100
+
     def find_by_tag(self, tag: str) -> str | None:
+        """旧版本把 slug 当标签；新版本不再用，只用于认领历史条目。"""
         data = self._request("GET", f"items?tag={requests.utils.quote(tag)}&limit=1").json()
         return data[0]["key"] if data else None
 

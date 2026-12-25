@@ -884,7 +884,7 @@ const GUIDE = [
         <tr><td>转换与 OCR</td><td>PDF → 带页码标记的 Markdown；扫描件自动识别文字</td></tr>
         <tr><td>翻译</td><td>术语表 + 分块翻译，原文与中文对照，可关（省 token）</td></tr>
         <tr><td>结构化摘要</td><td>结论 / 研究问题 / 方法 / 可引用观点，带页码与置信度</td></tr>
-        <tr><td>归档</td><td>Obsidian 笔记按主题与分类归档；Zotero 建条目并附 PDF</td></tr>
+        <tr><td>归档</td><td>Obsidian 按「{主题}/{分类}」归档，笔记名 = 题名_第一作者；Zotero 建条目、附 PDF，多作者自动拆开</td></tr>
         <tr><td>断点续跑</td><td>五段可单独跑；单篇失败不卡整批，可以只重跑失败篇目</td></tr>
         <tr><td>界面与命令</td><td>本地网页界面 + CLI（<code>folio run / scan / convert / summarize / archive / cnki / doctor</code>）+ 本地 API</td></tr>
       </table>`,

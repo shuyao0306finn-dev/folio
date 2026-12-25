@@ -13,6 +13,24 @@ PAGE_MARK = re.compile(r"<!--\s*第\s*(\d+)\s*页\s*-->")
 IMAGE_MD = re.compile(r"!\[([^\]]*)\]\(([^)]*)\)")
 CJK = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 KEEP = re.compile(r"[^0-9a-zA-Z\u3400-\u4dbf\u4e00-\u9fff]+")
+UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
+def split_authors(author: str) -> list[str]:
+    return [part.strip() for part in re.split(r"[;；]", author or "") if part.strip()]
+
+
+def display_stem(title: str, author: str) -> str:
+    """给人看的文件名：完整题名（截 80 字）_第一作者，非法字符换成 -。"""
+
+    def clean(text: str) -> str:
+        text = UNSAFE_NAME.sub("-", (text or "").strip())
+        return re.sub(r"\s+", " ", text).strip(" .")
+
+    head = clean(title)[:80].strip(" .")
+    authors = split_authors(author)
+    tail = clean(authors[0])[:20].strip(" .") if authors else ""
+    return f"{head}_{tail}" if tail else (head or "paper")
 
 
 def reason(exc: BaseException) -> str:

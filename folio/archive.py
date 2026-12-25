@@ -2,31 +2,43 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from .config import Config
 from .obsidian import write_note
 from .state import State
-from .util import reason
+from .util import reason, split_authors
 from .zotero import Zotero, ZoteroError
 
 JOURNAL_CATEGORIES = {"高水平期刊", "普通期刊"}
 
 
-def _payload(cfg: Config, slug: str, paper: dict, collection_key: str) -> dict:
+def _creators(author: str) -> list[dict]:
+    """把「李博; 杨洪泽; 杨宛萤」拆成多个作者；外文名拆姓和名，中文名整串放 name。"""
     creators = []
-    if paper.get("author"):
-        creators.append({"creatorType": "author", "name": paper["author"]})
-    item_type = "journalArticle" if paper.get("category") in JOURNAL_CATEGORIES and paper.get("source") else "document"
+    for name in split_authors(author):
+        if " " in name and re.search(r"[A-Za-z]", name):
+            parts = name.split()
+            creators.append({"creatorType": "author", "firstName": " ".join(parts[:-1]), "lastName": parts[-1]})
+        else:
+            creators.append({"creatorType": "author", "name": name})
+    return creators
+
+
+def _payload(cfg: Config, slug: str, paper: dict, collection_key: str) -> dict:
+    category = paper.get("category") or "其他"
+    tags = list(dict.fromkeys([cfg.topic, category]))
+    item_type = "journalArticle" if category in JOURNAL_CATEGORIES and paper.get("source") else "document"
     payload = {
         "itemType": item_type,
         "title": paper.get("title") or slug,
-        "creators": creators,
+        "creators": _creators(paper.get("author") or ""),
         "date": paper.get("date") or "",
         "url": paper.get("url") or "",
-        "tags": [{"tag": slug}, {"tag": cfg.topic}],
+        "tags": [{"tag": tag} for tag in tags],
         "collections": [collection_key],
-        "extra": f"CNKI 数据库：{paper.get('database') or '未知'}",
+        "extra": f"Folio slug: {slug}\nCNKI 数据库：{paper.get('database') or '未知'}",
     }
     if item_type == "journalArticle":
         payload["publicationTitle"] = paper.get("source") or ""
@@ -73,7 +85,7 @@ def archive(cfg: Config, state: State, slugs: list[str] | None = None, force: bo
         if state.done(slug, "archive") and not force:
             stats["skipped"] += 1
             continue
-        if write_notes and not (cfg.md_dir / f"{slug}.summary.md").exists():
+        if write_notes and not cfg.md_path(slug, paper, "summary").exists():
             state.mark(slug, "archive", ok=False, error="还没有摘要")
             stats["failed"] += 1
             log(f"[失败] {paper.get('title', slug)}：先跑 summarize（跳过这一篇，继续后面的）")
@@ -82,7 +94,7 @@ def archive(cfg: Config, state: State, slugs: list[str] | None = None, force: bo
         key = paper.get("zotero_key")
         if zotero and not key:
             try:
-                key = zotero.find_by_tag(slug)
+                key = zotero.find_by_slug(slug) or zotero.find_by_tag(slug)
                 if not key:
                     collection = collections.get(paper.get("category") or "其他")
                     if not collection:

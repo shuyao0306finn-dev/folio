@@ -19,7 +19,7 @@ from urllib.parse import unquote
 from .browser import BrowserError, ChromeDriver, driver_for
 from .config import Config
 from .state import State
-from .util import slugify, write_json
+from .util import display_stem, slugify, write_json
 
 CNKIError = BrowserError
 
@@ -340,11 +340,11 @@ def download_one(row: dict, cfg: Config, log=print) -> tuple[Path | None, str]:
     category = classify(row)
     folder = cfg.library_root / "pdf" / category
     folder.mkdir(parents=True, exist_ok=True)
-    author = (row.get("author") or "佚名").split(";")[0].strip() or "佚名"
-    target = folder / f"{row['title'][:120]}_{author[:20]}.pdf"
+    stem = display_stem(row["title"], row.get("author") or "")
+    target = folder / f"{stem}.pdf"
     index = 2
     while target.exists():
-        target = folder / f"{row['title'][:120]}_{author[:20]}-{index}.pdf"
+        target = folder / f"{stem}-{index}.pdf"
         index += 1
     found.replace(target)
     return target, "成功"

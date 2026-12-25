@@ -85,7 +85,7 @@ def translate(cfg: Config, state: State, slugs: list[str] | None = None, force: 
         if state.done(slug, "translate") and not force:
             stats["skipped"] += 1
             continue
-        source = cfg.md_dir / f"{slug}.md"
+        source = cfg.md_path(slug, paper, "md")
         if not source.exists():
             state.mark(slug, "translate", ok=False, error="还没有 Markdown")
             stats["failed"] += 1
@@ -122,8 +122,11 @@ def translate(cfg: Config, state: State, slugs: list[str] | None = None, force: 
             with ThreadPoolExecutor(max_workers=workers) as pool:
                 futures = [pool.submit(_chunk, llm, system, chunk, _applicable(terms, chunk)) for chunk in chunks]
                 translated = [future.result() for future in futures]
-            target = cfg.md_dir / f"{slug}.zh.md"
+            target = cfg.md_path(slug, paper, "zh", fresh=True)
             target.write_text("\n\n".join(translated) + "\n", encoding="utf-8")
+            legacy = cfg.md_dir / f"{slug}.zh.md"
+            if legacy != target and legacy.exists():
+                legacy.unlink(missing_ok=True)
         except Exception as exc:  # 单篇失败只标原因，继续下一篇
             state.mark(slug, "translate", ok=False, error=reason(exc))
             stats["failed"] += 1

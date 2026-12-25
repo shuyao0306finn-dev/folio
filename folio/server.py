@@ -33,7 +33,7 @@ CONTENT_TYPES = {
     ".ico": "image/x-icon",
     ".woff2": "font/woff2",
 }
-TEXT_KINDS = {"md": "{slug}.md", "zh": "{slug}.zh.md", "summary": "{slug}.summary.md"}
+TEXT_KINDS = ("md", "zh", "summary")
 
 
 class Job:
@@ -146,7 +146,7 @@ def state_payload(cfg_path: str) -> dict:
                 "stages": detail,
                 "confidence": (state.stage(slug, "summarize") or {}).get("confidence"),
                 "error": next((info.get("error") for info in detail.values() if info.get("error")), None),
-                "has_summary": (cfg.md_dir / f"{slug}.summary.md").exists(),
+                "has_summary": cfg.md_path(slug, paper, "summary").exists(),
             }
         )
     return {
@@ -325,11 +325,10 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == "/api/note" and not kind:
                 kind = "summary"
             slug = (query.get("slug") or [""])[0]
-            pattern = TEXT_KINDS.get(kind)
-            if not pattern or not slug:
+            if kind not in TEXT_KINDS or not slug:
                 return self._json({"error": "参数不全"}, 400)
-            cfg, _state = _load(self.cfg_path)
-            target = cfg.md_dir / pattern.format(slug=slug)
+            cfg, state = _load(self.cfg_path)
+            target = cfg.md_path(slug, state.papers.get(slug), kind)
             if not target.exists():
                 names = {"md": "Markdown 原文", "zh": "中文译文", "summary": "摘要"}
                 return self._json({"error": f"这篇还没有{names.get(kind, '文件')}"}, 404)

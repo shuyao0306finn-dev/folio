@@ -71,8 +71,11 @@ def convert(cfg: Config, state: State, slugs: list[str] | None = None, force: bo
                 extract_images=bool(cfg.get("pdf.extract_images", False)),
                 figure_dir=cfg.figure_dir,
             )
-            target = cfg.md_dir / f"{slug}.md"
+            target = cfg.md_path(slug, paper, "md", fresh=True)
             target.write_text(markdown, encoding="utf-8")
+            legacy = cfg.md_dir / f"{slug}.md"
+            if legacy != target and legacy.exists():
+                legacy.unlink(missing_ok=True)
         except (ConvertError, ValueError, OSError) as exc:
             state.mark(slug, "convert", ok=False, error=reason(exc))
             stats["failed"] += 1
