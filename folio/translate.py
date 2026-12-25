@@ -1,0 +1,139 @@
+"""阶段 3：英文 → 中文，分块翻译 + 术语表统一译法。"""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+
+import yaml
+
+from .config import Config
+from .llm import DeepSeek, LLMError
+from .state import State
+from .util import chunk_pages, cjk_ratio, parse_json_reply, reason, split_pages
+
+CHINESE_THRESHOLD = 0.2
+HEADER = (
+    "# 术语表：英文 → 中文，翻译时强制使用。\n"
+    "# 程序会自动补词；你手改的优先级最高，不会被覆盖。\n"
+    "terms:\n"
+)
+
+
+def load_glossary(path) -> dict[str, str]:
+    if not path.exists():
+        return {}
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return {str(k): str(v) for k, v in (data.get("terms") or {}).items()}
+
+
+def save_glossary(path, terms: dict[str, str]) -> None:
+    body = yaml.safe_dump(dict(sorted(terms.items())), allow_unicode=True, width=100, default_flow_style=False)
+    path.write_text(HEADER + "".join(f"  {line}\n" for line in body.splitlines()), encoding="utf-8")
+
+
+def extract_terms(llm: DeepSeek, cfg: Config, text: str, existing: dict[str, str]) -> dict[str, str]:
+    reply = llm.chat(
+        [{"role": "system", "content": cfg.prompt("glossary")}, {"role": "user", "content": text[:6000]}],
+        json_mode=True,
+        temperature=0.1,
+        max_tokens=2000,
+    )
+    known = {key.lower() for key in existing}
+    added = {}
+    for item in (parse_json_reply(reply).get("terms") or [])[:40]:
+        en = str(item.get("en", "")).strip()
+        zh = str(item.get("zh", "")).strip()
+        if en and zh and en.lower() not in known:
+            added[en] = zh
+    return added
+
+
+def _applicable(terms: dict[str, str], text: str) -> dict[str, str]:
+    lowered = text.lower()
+    return {en: zh for en, zh in terms.items() if en.lower() in lowered}
+
+
+def _chunk(llm: DeepSeek, system: str, chunk: str, terms: dict[str, str]) -> str:
+    if terms:
+        table = "\n".join(f"- {en} → {zh}" for en, zh in list(terms.items())[:80])
+        content = f"术语表（必须使用以下译法）：\n{table}\n\n原文：\n\n{chunk}"
+    else:
+        content = f"原文：\n\n{chunk}"
+    return llm.chat(
+        [{"role": "system", "content": system}, {"role": "user", "content": content}],
+        temperature=0.2,
+        max_tokens=8000,
+    ).strip()
+
+
+def translate(cfg: Config, state: State, slugs: list[str] | None = None, force: bool = False, refresh_glossary: bool = False, log=print, progress=None) -> dict:
+    llm = DeepSeek.from_config(cfg)
+    system = cfg.prompt("translate")
+    limit = int(cfg.get("deepseek.chunk_chars", 3000))
+    workers = max(1, int(cfg.get("deepseek.concurrency", 2)))
+    terms = load_glossary(cfg.glossary_path)
+    stats = {"ok": 0, "skipped": 0, "chinese": 0, "failed": 0}
+
+    queue = slugs or list(state.papers)
+    total = len(queue)
+    for index, slug in enumerate(queue, 1):
+        paper = state.papers.get(slug)
+        if progress:
+            progress(index - 1, total, (paper or {}).get("title") or slug)
+        if paper is None:
+            continue
+        if state.done(slug, "translate") and not force:
+            stats["skipped"] += 1
+            continue
+        source = cfg.md_dir / f"{slug}.md"
+        if not source.exists():
+            state.mark(slug, "translate", ok=False, error="还没有 Markdown")
+            stats["failed"] += 1
+            log(f"[失败] {paper.get('title', slug)}：缺 Markdown")
+            continue
+
+        text = source.read_text(encoding="utf-8")
+        if cjk_ratio(text) >= CHINESE_THRESHOLD:
+            state.mark(slug, "translate", ok=True, skipped=True, reason="原文已是中文")
+            stats["chinese"] += 1
+            log(f"[跳过] {paper.get('title', slug)}：中文原文")
+            continue
+
+        if refresh_glossary or not terms:
+            try:
+                added = extract_terms(llm, cfg, text, terms)
+            except (LLMError, ValueError) as exc:
+                log(f"[警告] 术语抽取失败，用现有术语表继续：{reason(exc)}")
+                added = {}
+            except Exception as exc:  # 术语表是锦上添花，绝不能拖垮翻译
+                log(f"[警告] 术语抽取失败，用现有术语表继续：{reason(exc)}")
+                added = {}
+            if added:
+                try:
+                    terms.update(added)
+                    save_glossary(cfg.glossary_path, terms)
+                    log(f"[术语] 新增 {len(added)} 条，累计 {len(terms)} 条")
+                except OSError as exc:
+                    log(f"[警告] 术语表写不进去，本次翻译仍然继续：{reason(exc)}")
+
+        chunks = chunk_pages(split_pages(text), limit)
+        log(f"[翻译] {paper.get('title', slug)}：{len(chunks)} 块，并发 {workers}")
+        try:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = [pool.submit(_chunk, llm, system, chunk, _applicable(terms, chunk)) for chunk in chunks]
+                translated = [future.result() for future in futures]
+            target = cfg.md_dir / f"{slug}.zh.md"
+            target.write_text("\n\n".join(translated) + "\n", encoding="utf-8")
+        except Exception as exc:  # 单篇失败只标原因，继续下一篇
+            state.mark(slug, "translate", ok=False, error=reason(exc))
+            stats["failed"] += 1
+            log(f"   失败：{reason(exc)}（跳过这一篇，继续后面的）")
+            continue
+
+        state.mark(slug, "translate", ok=True, artifact=str(target), chunks=len(chunks), chars=len(text))
+        stats["ok"] += 1
+        log(f"   完成 → {target.name}")
+
+    if progress:
+        progress(total, total, "")
+    return stats

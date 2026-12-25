@@ -1,0 +1,131 @@
+"""通用工具：标识、清洗、分页、切块、JSON。"""
+
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+from pathlib import Path
+
+import requests
+
+PAGE_MARK = re.compile(r"<!--\s*第\s*(\d+)\s*页\s*-->")
+IMAGE_MD = re.compile(r"!\[([^\]]*)\]\(([^)]*)\)")
+CJK = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
+KEEP = re.compile(r"[^0-9a-zA-Z\u3400-\u4dbf\u4e00-\u9fff]+")
+
+
+def reason(exc: BaseException) -> str:
+    """把异常翻成一句能写进清单、也能让人看懂的原因。"""
+    if isinstance(exc, requests.Timeout):
+        return "网络超时，稍后重跑这一步就行"
+    if isinstance(exc, requests.ConnectionError):
+        return "连不上服务器：检查网络或代理"
+    if isinstance(exc, requests.RequestException):
+        return f"网络请求失败（{exc.__class__.__name__}）"
+    if isinstance(exc, PermissionError):
+        return f"没有写入权限：{exc.filename or ''}"
+    if isinstance(exc, FileNotFoundError):
+        return f"文件不见了：{exc.filename or exc}"
+    text = str(exc).strip()
+    return text or exc.__class__.__name__
+
+
+def normalize(text: str) -> str:
+    return KEEP.sub("", unicodedata.normalize("NFKC", text or "").lower())
+
+
+def paper_key(title: str, author: str) -> str:
+    return f"{normalize(title)}|{normalize(author)}"
+
+
+def slugify(title: str, author: str) -> str:
+    def clean(text: str, limit: int) -> str:
+        text = unicodedata.normalize("NFKC", text or "").lower()
+        text = re.sub(r"[^0-9a-z\u3400-\u4dbf\u4e00-\u9fff]+", "-", text)
+        return text.strip("-")[:limit].strip("-")
+
+    head = clean(title, 48)
+    tail = clean(author, 16)
+    return f"{head}_{tail}" if tail else (head or "paper")
+
+
+def cjk_ratio(text: str) -> float:
+    chars = [c for c in text if not c.isspace()]
+    return len(CJK.findall(text)) / len(chars) if chars else 0.0
+
+
+def has_cjk(text: str) -> bool:
+    return bool(CJK.search(text or ""))
+
+
+def split_pages(text: str) -> list[tuple[int, str]]:
+    marks = list(PAGE_MARK.finditer(text))
+    if not marks:
+        return [(0, text.strip())]
+    pages = []
+    for index, mark in enumerate(marks):
+        start = mark.end()
+        end = marks[index + 1].start() if index + 1 < len(marks) else len(text)
+        pages.append((int(mark.group(1)), text[start:end].strip()))
+    return pages
+
+
+def chunk_pages(pages: list[tuple[int, str]], limit: int) -> list[str]:
+    chunks: list[str] = []
+    buffer: list[tuple[int, str]] = []
+    size = 0
+
+    def flush() -> None:
+        nonlocal buffer, size
+        if buffer:
+            chunks.append("\n\n".join(f"<!-- 第 {n} 页 -->\n\n{body}" for n, body in buffer))
+            buffer, size = [], 0
+
+    for number, body in pages:
+        if len(body) > limit:
+            flush()
+            chunks.extend(_split_page(number, body, limit))
+            continue
+        if size + len(body) > limit:
+            flush()
+        buffer.append((number, body))
+        size += len(body)
+    flush()
+    return chunks
+
+
+def _split_page(number: int, body: str, limit: int) -> list[str]:
+    parts, current, size = [], [], 0
+    for paragraph in body.split("\n\n"):
+        if size + len(paragraph) > limit and current:
+            parts.append("\n\n".join(current))
+            current, size = [], 0
+        current.append(paragraph)
+        size += len(paragraph)
+    if current:
+        parts.append("\n\n".join(current))
+    return [f"<!-- 第 {number} 页 -->\n\n{part}" for part in parts]
+
+
+def read_json(path: Path, default=None):
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
+
+
+def write_json(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def parse_json_reply(text: str) -> dict:
+    text = (text or "").strip()
+    fence = re.search(r"```(?:json)?\s*(.+?)```", text, re.S)
+    if fence:
+        text = fence.group(1).strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        start, end = text.find("{"), text.rfind("}")
+        if start != -1 and end > start:
+            return json.loads(text[start : end + 1])
+        raise

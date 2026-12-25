@@ -1,0 +1,65 @@
+# Folio 配置。第一次运行会自动复制一份到用户目录，之后改那一份：
+#   macOS    ~/Library/Application Support/Folio/config.toml
+#   Windows  %APPDATA%\Folio\config.toml
+#   Linux    ~/.config/folio/config.toml
+# 也可以 folio --config /某个路径/config.toml 指定。
+
+# 文献库根目录：PDF、中间产物、清单、笔记都在这里
+library_root = "LIBRARY_ROOT_PLACEHOLDER"
+
+# 主题名：Obsidian 主题文件夹 + Zotero 父分类
+topic = "我的研究主题"
+
+[cnki]
+search_url = "https://kns.cnki.net/kns8s/defaultresult/index?kw={kw}&korder=SU"
+# 下载间隔（秒），太小容易触发知网安全验证
+interval = 10
+# 浏览器通道：auto = 优先用你已登录的 Safari，其次 Chrome
+driver = "auto"
+chrome_port = 9222
+chrome_profile = ""
+chrome_headless = false
+max_pages = 3
+databases = ["学术期刊", "学位论文", "会议", "报纸", "图书"]
+
+[pdf]
+ocr_threshold = 40
+extract_images = false
+
+[translate]
+# 全文翻译默认关闭：摘要直接读原文，省 token。
+# 需要中英对照时再打开，或单独跑 folio translate。
+enabled = false
+
+[deepseek]
+# 官方：https://api.deepseek.com ；自己部署的 Ollama / vLLM / one-api 填本机地址
+base_url = "https://api.deepseek.com"
+model = "deepseek-chat"
+# 也可以在 .env 里写 DEEPSEEK_API_KEY；填本机端点（127.0.0.1）时不需要 key
+api_key = ""
+timeout = 180
+retries = 3
+chunk_chars = 3000
+concurrency = 2
+summary_chars = 55000
+
+[zotero]
+# 用 Zotero 归档就设 true，并在 .env 里填 ZOTERO_API_KEY / ZOTERO_USER_ID
+enabled = false
+library_type = "user"
+# 留空就用上面的 topic 当父分类
+collection_root = ""
+
+[obsidian]
+# 不写 Obsidian 笔记就设 false
+enabled = true
+vault = "VAULT_PLACEHOLDER"
+root = "文献库"
+copy_pdf = true
+
+[categories]
+names = ["高水平期刊", "普通期刊", "学位论文", "会议论文", "报纸", "图书", "其他"]
+
+[ui]
+host = "127.0.0.1"
+port = 8788
