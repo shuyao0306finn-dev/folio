@@ -851,51 +851,65 @@ function renderMarkdown(raw) {
 
 const GUIDE = [
   {
-    title: '这是什么',
-    html: `<h4>一条流水线，跑完一篇论文的五件事</h4>
-      <p>Folio（对开本）是本机工具：从知网取 PDF、把 PDF 还原成 Markdown、翻成中文、生成结构化摘要，最后归档到 Zotero 和 Obsidian。</p>
+    title: '是什么 · 面向谁',
+    html: `<h4>把一篇论文从「下到」到「读懂」，收进一个本机工具</h4>
+      <p>Folio（对开本）是一个跑在你自己电脑上的学术文献工作台：在知网勾几篇论文，它自动下载 PDF、还原成 Markdown、生成带页码的结构化摘要，再归档进 Zotero 和 Obsidian。</p>
       <div class="guide-flow">
         <span>① 下载</span><i>→</i><span>② 转 Markdown</span><i>→</i><span>③ 译中文</span><i>→</i><span>④ 摘要</span><i>→</i><span>⑤ 归档</span>
       </div>
-      <div class="guide-box"><b>数据边界：</b>文件和产物全部留在本机的文献库目录里。只有翻译和摘要会把论文文字发给你配置的模型服务（默认 DeepSeek，也可以换成本机 Ollama），其余步骤不联网。</div>`,
+      <p style="margin-top:14px"><b>它解决的四个痛点：</b></p>
+      <table class="guide-table">
+        <tr><td>下 PDF 要来回切浏览器，一篇篇点详情页</td><td>在知网自己勾选，回来点一下，逐篇下载并登记清单</td></tr>
+        <tr><td>PDF 读得慢，扫描件搜不到，重点散在几十页里</td><td>还原成带页码的 Markdown，扫描件自动 OCR，摘要带页码出处</td></tr>
+        <tr><td>读完就忘，笔记和文献库各管各的</td><td>摘要直接写成 Obsidian 笔记，PDF 挂到 Zotero 条目下</td></tr>
+        <tr><td>英文文献读得慢，整篇翻译又费钱</td><td>按术语表分块翻译（可选），默认只生成中文摘要</td></tr>
+      </table>
+      <p style="margin-top:14px"><b>面向谁：</b>要批量读文献的研究生、青年学者、课题组，以及写文献综述、开题报告、系统综述的人。</p>
+      <div class="guide-box"><b>典型场景：</b>开题前在知网检索几十篇，勾选后交给 Folio 跑完；第二天在 Obsidian 里按主题翻摘要，用 Zotero 管引文。<br><b>数据边界：</b>文件和产物全部留在本机的文献库目录。只有翻译和摘要会把论文文字发给你配置的模型服务（默认 DeepSeek，也可以换成本机 Ollama），其余步骤不联网。</div>`,
+  },
+  {
+    title: '功能 · 使用路径',
+    html: `<h4>五步路径，一条流水线走完</h4>
+      <ol class="guide-list">
+        <li><b>1</b><span><b>取文献：</b>知网勾选下载，或把自己的 PDF 放进 <code>pdf/</code> 后扫描。</span></li>
+        <li><b>2</b><span><b>转 Markdown：</b>按版面还原成带页码标记的 Markdown，扫描件走 OCR。</span></li>
+        <li><b>3</b><span><b>译中文（可选）：</b>按术语表分块翻译，原文保留对照；中文原文自动跳过。</span></li>
+        <li><b>4</b><span><b>摘要：</b>一句话结论、研究问题、方法、结论、可引用观点，全部带页码。</span></li>
+        <li><b>5</b><span><b>归档：</b>写 Obsidian 笔记；Zotero 建条目并上传 PDF 附件。</span></li>
+      </ol>
+      <p style="margin-top:14px"><b>完整功能清单：</b></p>
+      <table class="guide-table">
+        <tr><td>知网取文献</td><td>新标签页打开知网，你自己登录、检索、勾选；程序只读勾中的那几篇并逐篇下载；付费 / 无入口 / 验证会写明原因并继续下一篇</td></tr>
+        <tr><td>扫描本地 PDF</td><td>放进 <code>{库}/pdf/{分类}/</code>，文件名「题名_作者.pdf」自动拆出题名与作者</td></tr>
+        <tr><td>转换与 OCR</td><td>PDF → 带页码标记的 Markdown；扫描件自动识别文字</td></tr>
+        <tr><td>翻译</td><td>术语表 + 分块翻译，原文与中文对照，可关（省 token）</td></tr>
+        <tr><td>结构化摘要</td><td>结论 / 研究问题 / 方法 / 可引用观点，带页码与置信度</td></tr>
+        <tr><td>归档</td><td>Obsidian 笔记按主题与分类归档；Zotero 建条目并附 PDF</td></tr>
+        <tr><td>断点续跑</td><td>五段可单独跑；单篇失败不卡整批，可以只重跑失败篇目</td></tr>
+        <tr><td>界面与命令</td><td>本地网页界面 + CLI（<code>folio run / scan / convert / summarize / archive / cnki / doctor</code>）+ 本地 API</td></tr>
+      </table>`,
   },
   {
     title: '先配一次',
-    html: `<h4>配置 + 模型端点，各配一次</h4>
-      <p><code>config.toml</code> 里至少要改两项：</p>
+    html: `<h4>设置 + 模型端点，各配一次</h4>
+      <p>点右上角「设置」填完保存就生效，至少要有模型 key 和文献库目录：</p>
       <table class="guide-table">
-        <tr><td>library_root</td><td>文献库根目录，PDF、中间产物、笔记都从这里长出来</td></tr>
-        <tr><td>topic</td><td>这批文献的主题名，会成为 Zotero 父分类和 Obsidian 文件夹</td></tr>
+        <tr><td>文献库目录</td><td>PDF、中间产物、笔记都从这里长出来</td></tr>
+        <tr><td>主题名</td><td>这批文献的主题，会成为 Zotero 父分类和 Obsidian 文件夹</td></tr>
       </table>
       <p style="margin-top:14px">模型端点也是你自己的，二选一：</p>
-      <div class="guide-code">uv sync
-cp .env.example .env
-
-# A. 用官方 DeepSeek：填 key
+      <div class="guide-code"># A. 用官方 DeepSeek：在设置里填 key
 <em>DEEPSEEK_API_KEY=sk-...</em>
 
-# B. 用自己部署的 OpenAI 兼容服务：改 config.toml
+# B. 用自己部署的 OpenAI 兼容服务（Ollama / vLLM / one-api）
 [deepseek]
-base_url = "http://127.0.0.1:11434/v1"   <em># Ollama / vLLM / one-api</em>
+base_url = "http://127.0.0.1:11434/v1"
 model    = "qwen2.5:7b"
 api_key  = ""                             <em># 本机端点不用 key</em></div>
-      <p class="muted">配完点右下角「重新体检」，端点通不通一眼能看到。</p>`,
+      <p class="muted">配完点「保存并体检」，右侧环境一排胶囊会告诉你每一项通没通。</p>`,
   },
   {
-    title: '接到 App',
-    html: `<h4>界面本身就是个本地 API</h4>
-      <p>默认只监听 <code>127.0.0.1:8770</code>，只有本机能访问。要让手机 App 或局域网里的设备连过来，把监听地址放开：</p>
-      <div class="guide-code">uv run folio ui --host 0.0.0.0 --port 8787
-
-<em># 或者写死在 config.toml
-[ui]
-host = "0.0.0.0"
-port = 8787</em></div>
-      <p>同一个 Wi-Fi 下，手机打开 <code>http://电脑的局域网IP:8787/</code> 就能用界面；App 直接调同源接口：<code>GET /api/state</code>、<code>GET /api/job</code>、<code>GET /api/health</code>、<code>POST /api/run</code>、<code>POST /api/cnki</code>、<code>GET /api/note?slug=</code>。</p>
-      <div class="guide-box"><b>注意：</b>这个端口没有账号鉴权，只在家里 / 办公室这种可信网络里开，不要把端口映射到公网。</div>`,
-  },
-  {
-    title: '放入文献',
+    title: '取文献',
     html: `<h4>知网这条路：你勾，它下</h4>
       <ol class="guide-list">
         <li><b>A</b><span><b>打开知网：</b>点「① 打开知网」，程序会在浏览器里新开一个知网标签页，你正在看的页面不受影响。</span></li>
@@ -919,14 +933,33 @@ port = 8787</em></div>
       <p class="muted">同一时间只跑一个任务，运行期间按钮会置灰。</p>`,
   },
   {
+    title: '命令行 · 接入 App',
+    html: `<h4>界面本身就是个本地 API</h4>
+      <p>默认只监听 <code>127.0.0.1:8788</code>，只有本机能访问。要让手机 App 或局域网里的设备连过来，把监听地址放开：</p>
+      <div class="guide-code">uv run folio ui --host 0.0.0.0 --port 8787
+
+<em># 或者写死在 config.toml
+[ui]
+host = "0.0.0.0"
+port = 8787</em></div>
+      <p>同一个 Wi-Fi 下，手机打开 <code>http://电脑的局域网IP:8787/</code> 就能用界面；App 直接调同源接口：<code>GET /api/state</code>、<code>GET /api/job</code>、<code>GET /api/health</code>、<code>POST /api/run</code>、<code>POST /api/cnki</code>、<code>GET /api/note?slug=</code>。</p>
+      <div class="guide-code"><em># 命令行也能单独跑任意一段
+uv run folio scan
+uv run folio convert
+uv run folio summarize
+uv run folio archive
+uv run folio doctor</em></div>
+      <div class="guide-box"><b>注意：</b>这个端口没有账号鉴权，只在家里 / 办公室这种可信网络里开，不要把端口映射到公网。</div>`,
+  },
+  {
     title: '卡住看这里',
     html: `<h4>五个最常见的卡点</h4>
       <table class="guide-table">
         <tr><td>知网出现安全验证</td><td>在那个浏览器窗口里手动过验证再重跑；把「下载间隔」调到 15 秒以上，别连续猛拉。</td></tr>
-        <tr><td>报「需要 API key」或 401</td><td>用官方端点就填 <code>DEEPSEEK_API_KEY</code>；用自建端点就改 <code>[deepseek] base_url</code> 和 <code>model</code>，本机端点不用 key。</td></tr>
-        <tr><td>Zotero 没反应</td><td>把 <code>zotero.enabled</code> 改成 true，并填 <code>ZOTERO_API_KEY</code> 与 <code>ZOTERO_USER_ID</code>。Obsidian 不受影响。</td></tr>
+        <tr><td>报「需要 API key」或 401</td><td>用官方端点就在设置里填 key；用自建端点就改 <code>[deepseek] base_url</code> 和 <code>model</code>，本机端点不用 key。</td></tr>
+        <tr><td>Zotero 没反应</td><td>在设置里勾上「归档时创建条目并上传 PDF」，填 <code>Zotero User ID</code> 和 <code>API Key</code>。Obsidian 不受影响。</td></tr>
         <tr><td>转换结果有点乱</td><td>扫描件会走 OCR，公式和复杂表格本来就难还原，摘要会标「低」置信度，回原文核对即可。</td></tr>
-        <tr><td>不知道哪一步坏了</td><td>点那一行看详情，每段的失败原因、产物路径都在；不放心就跑「环境体检」。</td></tr>
+        <tr><td>不知道哪一步坏了</td><td>点那一行看详情，每段的失败原因、产物路径都在；不放心就点右侧「重新体检」。</td></tr>
       </table>
       <div class="guide-box"><b>别忘了回头：</b>顶部「使用指南」按钮随时能再打开这个窗口。</div>`,
   },
