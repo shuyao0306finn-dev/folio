@@ -237,8 +237,16 @@ function renderGate() {
   const box = $('cnkiGate');
   if (!box) return;
   const [title, desc] = GATE_COPY[S.gate] || GATE_COPY.unknown;
-  box.dataset.state = S.gate === 'collected' ? 'ready' : (S.gate === 'opened' ? 'out' : 'unknown');
+  box.dataset.state = S.gate === 'collected' ? 'ready' : (S.gate === 'opened' ? 'opened' : 'unknown');
   $('gateText').textContent = desc ? `${title} · ${desc}` : title;
+  const open = $('stepOpen');
+  const collect = $('stepCollect');
+  if (open && collect) {
+    open.classList.toggle('done', S.gate !== 'unknown');
+    open.classList.toggle('active', S.gate === 'unknown');
+    collect.classList.toggle('active', S.gate === 'opened');
+    collect.classList.toggle('done', S.gate === 'collected');
+  }
 }
 
 function renderFooter() {
@@ -293,12 +301,45 @@ const NEXT_COPY = {
   },
 };
 
+function updateHeroStamp() {
+  const num = $('heroNumValue');
+  const label = $('heroNumLabel');
+  const seal = $('heroSeal');
+  if (!num || !label || !seal || !S.loaded) return;
+  const total = S.papers.length;
+  if (S.job.running) {
+    num.textContent = String(total).padStart(2, '0');
+    label.textContent = '篇 · 处理中';
+    seal.hidden = true;
+    return;
+  }
+  if (!total) {
+    num.textContent = '00';
+    label.textContent = '篇 · 等待放入';
+    seal.hidden = true;
+    return;
+  }
+  const c = counts();
+  const next = pickNext(c);
+  if (!next) {
+    num.textContent = String(total).padStart(2, '0');
+    label.textContent = '篇 · 全部归档';
+    seal.hidden = false;
+    return;
+  }
+  const archived = S.papers.filter((p) => (p.marks || {}).archive === true).length;
+  num.textContent = String(archived).padStart(2, '0');
+  label.textContent = '篇 · 已完成';
+  seal.hidden = true;
+}
+
 function renderNext() {
   const title = $('nextTitle');
   const desc = $('nextDesc');
   const actions = $('nextActions');
   actions.innerHTML = '';
   if (!S.loaded) return;
+  updateHeroStamp();
 
   if (S.job.running) {
     title.textContent = '正在运行：' + (S.job.name || '任务');
@@ -320,9 +361,10 @@ function renderNext() {
   const next = pickNext(c);
   if (!next) {
     title.textContent = '五段都走完了';
-    desc.textContent = `${S.papers.length} 篇都有笔记` + (S.vault ? `，去 ${S.vault} 里看。` : '。')
-      + ' 要继续收新文献，右边随时可以打开知网勾选。';
-    actions.innerHTML = '<button class="btn ghost" data-act="run" type="button">再跑一遍全流程</button>';
+    desc.textContent = `${S.papers.length} 篇都有笔记，已写进 Obsidian`
+      + (S.zotero ? ' 和 Zotero' : '') + '。要继续收新文献，右边随时可以打开知网勾选。';
+    actions.innerHTML = '<button class="btn primary" data-act="run" type="button">再跑一遍全流程</button>'
+      + `<button class="btn ghost" data-act="reveal-root" type="button">打开库目录</button>`;
     return;
   }
 
@@ -336,7 +378,7 @@ function renderNext() {
   else if (next === 'archive' && S.obsidian === false) text += ' Obsidian 未启用，这次只写 Zotero。';
   desc.textContent = text;
 
-  actions.innerHTML = `<button class="btn primary" data-act="${next}" type="button">${copy.label}</button>`
+  actions.innerHTML = `<button class="btn primary" data-act="${next}" type="button">${copy.label} <span class="arrow">→</span></button>`
     + (failedSlugs.length
       ? `<button class="btn ghost" data-act="retry-failed" data-stage="${next}" type="button">只重跑失败 ${failedSlugs.length} 篇</button>`
       : '');
@@ -351,21 +393,18 @@ function renderStages() {
     const item = c[stage.key];
     const finished = total > 0 && item.done === total;
     const failed = item.failed > 0;
+    const optional = stage.key === 'translate' && !S.translateEnabled && !finished;
     const width = total ? Math.round((item.done / total) * 100) : 0;
-    const countText = total ? `${item.done}/${total}` : '—';
+    const countText = total ? (optional ? `${item.done}/${total} · 可选` : `${item.done}/${total}`) : '—';
     const cls = finished ? ' done' : (failed ? ' failed' : '');
     const staticAttr = stage.key === 'download' ? ' data-static="true"' : '';
-    const runButton = stage.key === 'download'
-      ? '<span class="stage-go"></span>'
-      : `<span class="stage-go"><button class="btn ghost xsmall" data-act="stage" data-stage="${stage.key}" type="button">运行</button></span>`;
-    return `<li class="stage-row${cls}" data-stage="${stage.key}"${staticAttr}>
-      <span class="stage-idx">${finished ? '✓' : stage.num}</span>
-      <span class="stage-main"><b>${stage.label}</b><small>${stage.hint}</small></span>
-      <span class="stage-meter">
-        <span class="bar"><i style="width:${width}%"></i></span>
-        <em>${countText}</em>
-      </span>
-      ${runButton}
+    const mark = finished ? '✓' : (failed ? '!' : (optional ? '–' : '·'));
+    const runHint = stage.key === 'download' ? '' : '<span class="stage-go">运行 →</span>';
+    return `<li class="stage${cls}" data-stage="${stage.key}"${staticAttr}>
+      <div class="stage-top"><span class="stage-num">${stage.num}</span><span class="stage-mark">${mark}</span>${runHint}</div>
+      <div class="stage-name">${stage.label}</div>
+      <div class="stage-hint">${stage.hint}</div>
+      <div class="stage-foot"><span class="stage-bar"><i style="width:${width}%"></i></span><span class="stage-count">${countText}</span></div>
     </li>`;
   }).join('');
 }
@@ -380,13 +419,12 @@ function confBadge(value) {
 }
 
 function dots(marks) {
-  return '<span class="dots">' + STAGES.map((stage) => {
+  return STAGES.map((stage) => {
     const value = marks[stage.key];
-    const cls = value === true ? 'ok' : (value === false ? 'bad' : '');
-    const glyph = value === true ? '✓' : (value === false ? '!' : '·');
+    const cls = value === true ? 'ok' : (value === false ? 'bad' : 'skip');
     const label = value === true ? '完成' : (value === false ? '失败' : '未开始');
-    return `<span class="dot ${cls}" title="${stage.label}：${label}">${glyph}</span>`;
-  }).join('') + '</span>';
+    return `<span class="dot-st ${cls}" title="${stage.label}：${label}"></span>`;
+  }).join('');
 }
 
 function lastStamp(paper) {
@@ -407,25 +445,25 @@ function visiblePapers() {
 function renderTable() {
   const papers = visiblePapers();
   const tbody = $('rows');
-  tbody.innerHTML = papers.map((p) => {
+  tbody.innerHTML = papers.map((p, i) => {
     const selected = S.selected === p.slug ? ' selected' : '';
     const meta = [
-      p.category ? esc(p.category) : '',
-      p.author ? esc(p.author) : '',
-      p.date ? esc(p.date) : '',
+      p.category ? `<span class="cat">${esc(p.category)}</span>` : '',
+      p.author ? `<span>${esc(p.author)}</span>` : '',
+      p.date ? `<span>${esc(p.date)}</span>` : '',
     ].filter(Boolean).join('<i>·</i>');
     const err = p.error ? `<span class="t-err">${esc(String(p.error).slice(0, 90))}</span>` : '';
-    return `<tr class="row${selected}" data-slug="${esc(p.slug)}">
-      <td class="c-title">
-        <span class="t">${esc(p.title)}</span>
-        ${meta ? `<span class="t-meta">${meta}</span>` : ''}
+    return `<div class="row${selected}" data-slug="${esc(p.slug)}">
+      <span class="row-idx">${String(i + 1).padStart(2, '0')}</span>
+      <div>
+        <div class="row-title">${esc(p.title)}</div>
+        ${meta ? `<div class="row-meta">${meta}</div>` : ''}
         ${err}
-      </td>
-      <td class="c-stages">${dots(p.marks || {})}</td>
-      <td class="c-conf">${confBadge(p.confidence)}</td>
-      <td class="c-time"><span class="time">${lastStamp(p)}</span></td>
-      <td class="c-go"><span class="go">›</span></td>
-    </tr>`;
+      </div>
+      <span class="dots">${dots(p.marks || {})}</span>
+      <span>${confBadge(p.confidence)}</span>
+      <span class="row-time">${lastStamp(p)}</span>
+    </div>`;
   }).join('');
 
   const empty = $('empty');
@@ -498,31 +536,28 @@ function renderCnkiResult() {
   }
   const rows = last.rows;
   const checked = last.mode === 'checked';
-  const head = `<div class="cnki-sum">
-    <span><b>${rows.length}</b>${checked ? '篇勾选' : '条'}</span>
-    ${checked ? '' : `<span><b>${last.wanted || 0}</b>符合</span>`}
-    <span><b>${last.downloaded || 0}</b>已下</span>
-    <span class="cnki-at">${esc((last.at || '').slice(5, 16))}${last.dry_run ? ' · 预检' : ''}</span>
+  const head = `<div class="collected-head">
+    <span>${checked ? '已读取' : '清单'}</span>
+    <em>${rows.length} 篇${checked ? '' : ` · 符合 ${last.wanted || 0}`} · 已下 ${last.downloaded || 0}${last.dry_run ? ' · 预检' : ''}</em>
   </div>`;
-  const list = rows.map((row, i) => {
+  const list = rows.map((row) => {
     const picked = S.picked.has(row.title) ? ' checked' : '';
     const disabled = row.status === '成功' ? ' disabled' : '';
-    const meta = [row.category, row.date, (row.author || '').split(';')[0]].filter(Boolean).join(' · ');
+    const meta = [row.category, (row.author || '').split(';')[0], row.date].filter(Boolean).join(' · ');
     const reason = row.status === '失败' && row.reason
       ? `<small>${esc(String(row.reason).slice(0, 40))}</small>`
-      : (meta ? `<small>${esc(meta)}</small>` : '');
+      : '';
     return `<li class="cnki-row">
       <input type="checkbox" data-title="${esc(row.title)}"${picked}${disabled} aria-label="选择 ${esc(row.title)}">
-      <span class="cnki-title">${esc(row.title)}${reason}</span>
+      <span class="pick-body"><span class="pick-title">${esc(row.title)}${reason}</span>${meta ? `<span class="pick-meta">${esc(meta)}</span>` : ''}</span>
       ${statusPill(row)}
     </li>`;
   }).join('');
   box.hidden = false;
   box.innerHTML = head + `<ul class="cnki-list">${list}</ul>`
     + `<div class="cnki-foot">
-        <button class="btn primary small" id="btn-pick" type="button" disabled>下载勾选 0 篇</button>
-        <p class="adv-note">${checked ? '这些是你在知网里勾选的条目：去掉不想要的，再点左边下载' : '失败的可以勾起来重试'}
-        ${last.csv ? `· 清单已存 <a href="#" data-reveal="${esc(last.csv)}">${esc(last.csv.split('/').pop())}</a>` : ''}</p>
+        <button class="btn primary block" id="btn-pick" type="button" disabled>下载勾选 0 篇 <span class="arrow">→</span></button>
+        <p class="note">${checked ? '这些是你在知网里勾选的条目：去掉不想要的，再点上面下载' : '失败的可以勾起来重试'}${last.csv ? ` · 清单已存 <a href="#" data-reveal="${esc(last.csv)}">${esc(last.csv.split('/').pop())}</a>` : ''}</p>
       </div>`;
   updatePickButton();
 }
@@ -531,7 +566,7 @@ function updatePickButton() {
   const button = $('btn-pick');
   if (!button) return;
   const n = S.picked.size;
-  button.textContent = `下载勾选 ${n} 篇`;
+  button.innerHTML = `下载勾选 ${n} 篇 <span class="arrow">→</span>`;
   button.disabled = !n || !!S.job.running;
 }
 
@@ -642,11 +677,10 @@ async function runHealth() {
     const data = await (await fetch('/api/health')).json();
     if (data.error) throw new Error(data.error);
     S.health = data;
-    list.innerHTML = (data.items || []).map((item) => `<li>
-      <i class="${esc(item.status)}"></i>
-      <b>${esc(item.label)}</b>
-      <span>${esc(item.detail)}</span>
-    </li>`).join('') + `<li class="health-empty">检查于 ${esc(data.at || '')}</li>`;
+    list.innerHTML = (data.items || []).map((item) => {
+      const cls = item.status === 'ok' ? '' : (item.status === 'warn' ? ' warn' : (item.status === 'off' ? ' off' : ' bad'));
+      return `<li class="chip${cls}" title="${esc(item.detail)}"><i></i>${esc(item.label)}</li>`;
+    }).join('');
   } catch (err) {
     list.innerHTML = `<li class="health-empty">体检失败：${esc(err.message)}</li>`;
   }
@@ -663,8 +697,8 @@ function openDrawer(slug) {
   S.drawerTab = 'summary';
   $('drawer').hidden = false;
   document.body.style.overflow = 'hidden';
-  document.querySelectorAll('#rows tr.row').forEach((tr) => {
-    tr.classList.toggle('selected', tr.dataset.slug === slug);
+  document.querySelectorAll('#rows .row').forEach((row) => {
+    row.classList.toggle('selected', row.dataset.slug === slug);
   });
   renderDrawer();
   loadDrawerText();
@@ -674,7 +708,7 @@ function closeDrawer() {
   S.selected = null;
   $('drawer').hidden = true;
   document.body.style.overflow = '';
-  document.querySelectorAll('#rows tr.row').forEach((tr) => tr.classList.remove('selected'));
+  document.querySelectorAll('#rows .row').forEach((row) => row.classList.remove('selected'));
 }
 
 function renderDrawer() {
@@ -874,13 +908,13 @@ port = 8787</em></div>
   },
   {
     title: '怎么读界面',
-    html: `<h4>五块区域，各管一件事</h4>
+    html: `<h4>四块区域，各管一件事</h4>
       <ol class="guide-list">
-        <li><b>1</b><span><b>下一步：</b>程序自己算出现在该点什么；有失败篇目时，可以只重跑失败的那些。</span></li>
-        <li><b>2</b><span><b>五段流程：</b>每段显示完成数与进度条，点行尾「运行」跑这一段。</span></li>
-        <li><b>3</b><span><b>文献清单：</b>五个小方块是五段状态；点任意一行打开右侧详情——每段的时间、失败原因、页数、产物路径都在，还能就地重跑单段或整篇强制重跑。</span></li>
-        <li><b>4</b><span><b>右侧三张卡：</b>知网取文献（含结果清单）、运行日志（带进度）、环境体检（库目录 / 端点 / 浏览器通道 / Zotero）。</span></li>
-        <li><b>5</b><span><b>右上角：</b>深浅色切换、使用指南。主题会记住，默认跟随系统。</span></li>
+        <li><b>1</b><span><b>下一步：</b>顶部大卡片，程序自己算出现在该做什么；有失败篇目时，可以只重跑失败的那些。</span></li>
+        <li><b>2</b><span><b>五段流程：</b>一排五段进度轨，每段显示完成数与进度线，点一段单独跑；已完成的会跳过。</span></li>
+        <li><b>3</b><span><b>文献清单：</b>五个小方块是五段状态（实心 = 完成，红色 = 失败，虚线 = 未开始）；点任意一行打开右侧详情——每段的时间、失败原因、页数、产物路径都在，还能就地重跑单段或整篇强制重跑。</span></li>
+        <li><b>4</b><span><b>右侧：</b>知网取文献（两步走：打开 → 读取勾选）、运行日志、底部一排环境状态。</span></li>
+        <li><b>5</b><span><b>右上角：</b>深浅色切换、五步清单、设置、使用指南。主题会记住，默认跟随系统。</span></li>
       </ol>
       <p class="muted">同一时间只跑一个任务，运行期间按钮会置灰。</p>`,
   },
@@ -1012,7 +1046,7 @@ function renderOnboard() {
     return `<li class="ob-item${ok ? ' done' : ''}" data-i="${i}">
       <span class="ob-mark">${ok ? '✓' : i + 1}</span>
       <span class="ob-text"><b>${esc(item.title)}</b><span>${esc(item.desc)}</span></span>
-      <button class="btn ghost small" data-ob-act="${i}" type="button">${esc(item.button)}</button>
+      <button class="btn ghost sm" data-ob-act="${i}" type="button">${esc(item.button)}</button>
     </li>`;
   }).join('');
   $('obProgress').textContent = `${done} / ${ONBOARD.length}`;
@@ -1088,6 +1122,21 @@ document.addEventListener('click', (event) => {
     if (kind === 'open-cnki') return openCnki();
     if (kind === 'scan') return act('/api/scan', {}, '正在扫描 pdf/ 目录');
     if (kind === 'run') return act('/api/run', {}, '全流程已开始');
+    if (kind === 'reveal-root') {
+      const path = S.root || '';
+      if (!path) return toast('不知道文献库在哪', 'warn');
+      fetch('/api/reveal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path }),
+      }).then(async (res) => {
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          toast(data.error || '打不开', 'error');
+        }
+      });
+      return;
+    }
     if (kind === 'stage') return act('/api/' + stage, {}, '已开始，日志会实时滚动');
     if (kind === 'retry-failed') {
       const slugs = S.papers.filter((p) => p.marks[stage] === false).map((p) => p.slug);
@@ -1099,10 +1148,10 @@ document.addEventListener('click', (event) => {
     }
   }
 
-  const row = event.target.closest('#rows tr.row');
+  const row = event.target.closest('#rows .row');
   if (row) return openDrawer(row.dataset.slug);
 
-  const stageRow = event.target.closest('.stage-row');
+  const stageRow = event.target.closest('.stage');
   if (stageRow && stageRow.dataset.static !== 'true') {
     return act('/api/' + stageRow.dataset.stage, {}, '已开始，日志会实时滚动');
   }
