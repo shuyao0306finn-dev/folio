@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import tomllib
 from pathlib import Path
 
@@ -110,7 +111,19 @@ class Config:
 
     @property
     def glossary_path(self) -> Path:
-        return paths.seed_glossary()
+        # 可在 [translate] glossary 里指定术语表路径（测试 / 多配置隔离用）；未指定时放用户目录
+        raw = str(self.get("translate.glossary", "") or "").strip()
+        if not raw:
+            return paths.seed_glossary()
+        target = Path(raw).expanduser()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.is_file():
+            template = BUNDLE_ROOT / "glossary.yaml"
+            if template.is_file():
+                shutil.copyfile(template, target)
+            else:
+                target.write_text("# 术语表：英文 → 中文，翻译时强制使用。\nterms:\n", encoding="utf-8")
+        return target
 
     def prompt(self, name: str) -> str:
         path = BUNDLE_ROOT / "prompts" / f"{name}.md"

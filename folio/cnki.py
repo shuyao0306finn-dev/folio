@@ -375,51 +375,103 @@ def _filter(rows: list[dict], databases: list[str]) -> list[dict]:
     return [row for row in rows if any(_db_match(row.get("database"), db) for db in databases)]
 
 
-def download_rows(rows: list[dict], cfg: Config, state: State, interval: float = 10, log=print, progress=None) -> int:
-    """逐篇下载：单篇失败只记原因，绝不影响后面几篇。"""
+def _pause(seconds: float, should_stop=None) -> bool:
+    """可打断的等待；被取消时返回 False。"""
+    end = time.monotonic() + max(0.0, seconds)
+    while time.monotonic() < end:
+        if should_stop and should_stop():
+            return False
+        time.sleep(min(0.5, max(0.0, end - time.monotonic())))
+    return not (should_stop and should_stop())
+
+
+def download_rows(rows: list[dict], cfg: Config, state: State, interval: float = 10, log=print, progress=None, should_stop=None) -> int:
+    """逐篇下载：单篇失败只记原因，绝不影响后面几篇；已入库的自动跳过，不重复登记。"""
+    from . import dedupe
+
     total = len(rows)
     downloaded = 0
+    skipped = 0
     failures: dict[str, int] = {}
     for index, row in enumerate(rows, 1):
         if progress:
             progress(index - 1, total, row.get("title", ""))
+        if should_stop and should_stop():
+            log("已取消：下载提前结束")
+            break
         log(f"[{index}/{total}] 下载：{str(row.get('title', ''))[:40]}")
         try:
             path, reason = download_one(row, cfg, log)
         except Exception as exc:  # 任何意外都只算这一篇失败，接着下一篇
             path, reason = None, "下载出错：" + str(exc).splitlines()[0][:80]
-        row["status"] = STATUS_OK if path else STATUS_FAIL
-        row["reason"] = reason
-        row["file"] = str(path) if path else ""
         if path:
+            title = row.get("title", "")
+            author = (row.get("author") or "").split(";")[0]
+            sha = dedupe.file_sha256(path)
+            hit = dedupe.check(state, title=title, author=author, sha256=sha, source_id=row.get("href") or "")
+            if hit["kind"] == "exact":
+                existing = state.papers.get(hit["slug"]) or {}
+                if str(existing.get("pdf_path") or "") != str(path):
+                    try:
+                        path.unlink()
+                    except OSError:
+                        pass
+                row["status"] = STATUS_SKIP
+                row["reason"] = f"已入库（{existing.get('title') or hit['slug']}），跳过重复下载"
+                row["file"] = str(existing.get("pdf_path") or "")
+                skipped += 1
+                log(f"   跳过：已在清单里（{existing.get('title') or hit['slug']}）")
+                if index < total and not _pause(interval, should_stop):
+                    log("已取消：下载提前结束")
+                    break
+                continue
             downloaded += 1
             category = classify(row)
             row["category"] = category
-            slug = slugify(row["title"], row.get("author", ""))
+            slug = slugify(title, author)
+            taken = set(state.papers)
+            base, serial = slug, 2
+            while slug in taken:
+                slug = f"{base}-{serial}"
+                serial += 1
             state.upsert(
                 slug,
-                title=row["title"],
-                author=(row.get("author") or "").split(";")[0],
+                title=title,
+                author=author,
                 category=category,
                 pdf_path=str(path),
                 source=row.get("source"),
                 date=row.get("date"),
                 database=row.get("database"),
                 url=row.get("href"),
+                source_id=row.get("href") or "",
+                sha256=sha,
             )
+            if hit["kind"] == "possible":
+                state.upsert(slug, possible_duplicates=hit["matches"])
+                log(f"   ! 题名与已有文献相同但作者不同，保留为新文献，请人工核对：{hit['slug']}")
             state.mark(slug, "download", ok=True, file=str(path))
+            row["status"] = STATUS_OK
+            row["reason"] = ""
+            row["file"] = str(path)
             log(f"   已存：{path.name}")
         else:
+            row["status"] = STATUS_FAIL
+            row["reason"] = reason
+            row["file"] = ""
             failures[reason] = failures.get(reason, 0) + 1
             log(f"   失败：{reason}")
-        if index < total:
-            time.sleep(interval)
+        if index < total and not _pause(interval, should_stop):
+            log("已取消：下载提前结束")
+            break
     if progress:
         progress(total, total, "")
     state.save()
     if failures:
         detail = "；".join(f"{name} × {count}" for name, count in sorted(failures.items(), key=lambda kv: -kv[1]))
-        log(f"本轮成功 {downloaded} 篇，失败 {sum(failures.values())} 篇 —— {detail}")
+        log(f"本轮成功 {downloaded} 篇，跳过重复 {skipped} 篇，失败 {sum(failures.values())} 篇 —— {detail}")
+    elif skipped:
+        log(f"本轮成功 {downloaded} 篇，跳过重复 {skipped} 篇")
     return downloaded
 
 
@@ -532,6 +584,7 @@ def run(
     interval: float | None = None,
     log=print,
     progress=None,
+    should_stop=None,
 ) -> dict:
     cfg.ensure_dirs()
     use_driver(cfg)
@@ -601,7 +654,7 @@ def run(
             progress(len(targets), len(targets), "")
     else:
         picked = [row for row in rows_out if row["title"] in target_titles]
-        downloaded = download_rows(picked, cfg, state, interval=gap, log=log, progress=progress)
+        downloaded = download_rows(picked, cfg, state, interval=gap, log=log, progress=progress, should_stop=should_stop)
 
     csv_path = _write_list(cfg, rows_out)
     result = {
@@ -624,7 +677,7 @@ def run(
     return result
 
 
-def pick(titles: list[str], cfg: Config, state: State, interval: float | None = None, log=print, progress=None) -> dict:
+def pick(titles: list[str], cfg: Config, state: State, interval: float | None = None, log=print, progress=None, should_stop=None) -> dict:
     """按预检清单里的题名下载指定条目（勾选下载）。"""
     use_driver(cfg)
     last = last_result(cfg) or {}
@@ -633,7 +686,7 @@ def pick(titles: list[str], cfg: Config, state: State, interval: float | None = 
         raise CNKIError("上次清单里找不到这些题名，先重新检索一次")
     gap = float(cfg.get("cnki.interval", 10) if interval is None else interval)
     log(f"按勾选下载 {len(rows)} 篇")
-    downloaded = download_rows(rows, cfg, state, interval=gap, log=log, progress=progress)
+    downloaded = download_rows(rows, cfg, state, interval=gap, log=log, progress=progress, should_stop=should_stop)
 
     by_title = {row["title"]: row for row in rows}
     merged = []

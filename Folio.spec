@@ -71,8 +71,8 @@ app = BUNDLE(
     info_plist={
         'CFBundleName': 'Folio',
         'CFBundleDisplayName': 'Folio',
-        'CFBundleShortVersionString': '0.1.0',
-        'CFBundleVersion': '0.1.0',
+        'CFBundleShortVersionString': '0.3.3',
+        'CFBundleVersion': '0.3.3',
         'NSHumanReadableCopyright': 'MIT License',
         'LSMinimumSystemVersion': '11.0',
         'NSHighResolutionCapable': True,

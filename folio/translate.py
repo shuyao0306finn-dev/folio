@@ -66,20 +66,90 @@ def _chunk(llm: DeepSeek, system: str, chunk: str, terms: dict[str, str]) -> str
     ).strip()
 
 
-def translate(cfg: Config, state: State, slugs: list[str] | None = None, force: bool = False, refresh_glossary: bool = False, log=print, progress=None) -> dict:
+def select_pending(cfg: Config, state: State, slugs: list[str] | None = None, force: bool = False) -> tuple[list[str], dict[str, str]]:
+    """统一的翻译筛选条件（全流程、单段、前端待办计数共用同一套规则）。
+
+    - 已完成翻译阶段（且非 force）→ 跳过
+    - 未开启翻译且未显式指定文献 → 跳过
+    - 已有译文文件（且非 force）→ 跳过
+    - backfill=False 且已完成摘要（旧文献）→ 跳过（只译新增）
+    - 中文原文在翻译阶段内标原因跳过（[跳过] 中文原文，无需翻译）
+    返回 (queue, skipped_reasons)。
+    """
+    explicit = slugs is not None
+    enabled = bool(cfg.get("translate.enabled", False))
+    backfill = bool(cfg.get("translate.backfill", False))
+    queue: list[str] = []
+    skipped: dict[str, str] = {}
+    pool = list(slugs) if explicit else list(state.papers)
+    for slug in pool:
+        paper = state.papers.get(slug)
+        if paper is None:
+            continue
+        if state.done(slug, "translate") and not force:
+            skipped[slug] = "已完成翻译"
+            continue
+        if not explicit and not enabled:
+            skipped[slug] = "翻译未启用"
+            continue
+        md = cfg.md_path(slug, paper, "md")
+        if not md.exists():
+            if explicit:
+                queue.append(slug)  # 显式指定时在循环里报「缺 Markdown」
+            else:
+                skipped[slug] = "缺 Markdown"
+            continue
+        if cfg.md_path(slug, paper, "zh").exists() and not force:
+            skipped[slug] = "已有译文"
+            continue
+        if not explicit and not backfill and state.done(slug, "summarize") and not force:
+            skipped[slug] = "只译新增：已摘要的旧文献不补译（可在设置开启「补译旧文献」）"
+            continue
+        queue.append(slug)
+    return queue, skipped
+
+
+def translate(cfg: Config, state: State, slugs: list[str] | None = None, force: bool = False, refresh_glossary: bool = False, log=print, progress=None, should_stop=None) -> dict:
+    stats = {"ok": 0, "skipped": 0, "chinese": 0, "failed": 0}
+    explicit = slugs is not None
+    queue, pre_skipped = select_pending(cfg, state, slugs, force)
+    if not queue:
+        if not cfg.get("translate.enabled", False) and not explicit:
+            log("翻译未启用（[translate] enabled = false），跳过翻译")
+        else:
+            counts: dict[str, int] = {}
+            for reason_text in pre_skipped.values():
+                counts[reason_text] = counts.get(reason_text, 0) + 1
+            detail = "；".join(f"{key} {value} 篇" for key, value in counts.items())
+            log("翻译：没有需要翻译的文献" + (f"（{detail}）" if detail else ""))
+            for slug, reason_text in pre_skipped.items():
+                if reason_text.startswith("只译新增"):
+                    log(f"[跳过] {state.papers[slug].get('title', slug)}：{reason_text}")
+                    stats["skipped"] += 1
+                elif reason_text in ("翻译未启用", "已有译文", "缺 Markdown"):
+                    stats["skipped"] += 1
+        return stats
+
     llm = DeepSeek.from_config(cfg)
     system = cfg.prompt("translate")
     limit = int(cfg.get("deepseek.chunk_chars", 3000))
     workers = max(1, int(cfg.get("deepseek.concurrency", 2)))
     terms = load_glossary(cfg.glossary_path)
-    stats = {"ok": 0, "skipped": 0, "chinese": 0, "failed": 0}
+    for slug, reason_text in pre_skipped.items():
+        if reason_text.startswith("只译新增"):
+            log(f"[跳过] {state.papers[slug].get('title', slug)}：{reason_text}")
+            stats["skipped"] += 1
+        elif reason_text == "翻译未启用":
+            stats["skipped"] += 1
 
-    queue = slugs or list(state.papers)
     total = len(queue)
     for index, slug in enumerate(queue, 1):
         paper = state.papers.get(slug)
         if progress:
             progress(index - 1, total, (paper or {}).get("title") or slug)
+        if should_stop and should_stop():
+            log("已取消：翻译阶段提前结束")
+            break
         if paper is None:
             continue
         if state.done(slug, "translate") and not force:
@@ -96,7 +166,12 @@ def translate(cfg: Config, state: State, slugs: list[str] | None = None, force: 
         if cjk_ratio(text) >= CHINESE_THRESHOLD:
             state.mark(slug, "translate", ok=True, skipped=True, reason="原文已是中文")
             stats["chinese"] += 1
-            log(f"[跳过] {paper.get('title', slug)}：中文原文")
+            log(f"[跳过] {paper.get('title', slug)}：中文原文，无需翻译")
+            continue
+        if cfg.md_path(slug, paper, "zh").exists() and not force:
+            state.mark(slug, "translate", ok=True, skipped=True, reason="已有译文")
+            stats["skipped"] += 1
+            log(f"[跳过] {paper.get('title', slug)}：已有译文")
             continue
 
         if refresh_glossary or not terms:

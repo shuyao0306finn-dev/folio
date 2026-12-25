@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import os
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -97,10 +98,10 @@ def _set_section_flag(text: str, section: str, key: str, value: str) -> str:
 
 def _render_example(template: str) -> str:
     vault = detect_vault()
-    text = template.replace("LIBRARY_ROOT_PLACEHOLDER", str(default_library_root()))
+    text = template.replace('"LIBRARY_ROOT_PLACEHOLDER"', json.dumps(str(default_library_root()), ensure_ascii=False))
     if vault:
-        return text.replace("VAULT_PLACEHOLDER", str(vault))
-    text = text.replace("VAULT_PLACEHOLDER", str(Path.home() / "Documents" / "Obsidian"))
+        return text.replace('"VAULT_PLACEHOLDER"', json.dumps(str(vault), ensure_ascii=False))
+    text = text.replace('"VAULT_PLACEHOLDER"', json.dumps(str(Path.home() / "Documents" / "Obsidian"), ensure_ascii=False))
     # 没检测到 vault 就先关掉 Obsidian，免得在别人电脑上凭空建一堆空目录
     return _set_section_flag(text, "obsidian", "enabled", "false")
 

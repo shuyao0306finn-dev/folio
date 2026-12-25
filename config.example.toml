@@ -30,6 +30,10 @@ extract_images = false
 # 全文翻译默认关闭：摘要直接读原文，省 token。
 # 需要中英对照时再打开，或单独跑 folio translate。
 enabled = false
+# 开启翻译后默认「只译新增」：已生成摘要的旧文献不补译；需要补译旧文献时改为 true
+backfill = false
+# 可选：自定义术语表路径（不填用内置 glossary.yaml）
+# glossary = "/path/to/glossary.yaml"
 
 [deepseek]
 # 官方：https://api.deepseek.com ；自己部署的 Ollama / vLLM / one-api 填本机地址

@@ -1,25 +1,61 @@
-"""阶段 4：结构化摘要，产出 JSON + 可读 Markdown。"""
+"""阶段 4：结构化摘要，产出 JSON + 可读 Markdown。
+
+- 学科模板：通用 / 人文社科 / 理工科，字段不同但都保留通用字段供横向对比。
+- 证据核对：模型给的引文回原文定位，找得到标「已核对」，找不到标「待核对」。
+- 空响应 / 截断 JSON 自动重试一次；仍失败则标原因，不写半成品。
+"""
 
 from __future__ import annotations
 
 import re
+from datetime import datetime
 
 import yaml
 
 from .config import Config
+from .evidence import verify_quotes
 from .llm import DeepSeek, LLMError
 from .state import State
 from .util import chunk_pages, parse_json_reply, reason, split_authors, split_pages, write_json
 
 YEAR = re.compile(r"(19|20)\d{2}")
+MISSING = "原文未说明。"
+
+TEMPLATES = {
+    "general": {
+        "label": "通用",
+        "extra": "",
+    },
+    "humanities": {
+        "label": "人文社科",
+        "extra": (
+            "\n\n【学科模板：人文社科】在原有 JSON 字段基础上，额外输出以下字段（没有就写「原文未说明」）：\n"
+            "- theoretical_framework：理论框架或分析视角\n"
+            "- materials：史料、文本或研究对象\n"
+            "- debates：与既有研究的对话或学术争议（字符串数组）\n"
+            "- argument_path：论证脉络（3-5 步，字符串数组）\n"
+        ),
+    },
+    "stem": {
+        "label": "理工科",
+        "extra": (
+            "\n\n【学科模板：理工科】在原有 JSON 字段基础上，额外输出以下字段（没有就写「原文未说明」）：\n"
+            "- objective：研究目标\n"
+            "- experimental_design：实验或技术路线（含对照、变量、评价指标）\n"
+            "- data_source：数据来源与规模\n"
+            "- results：关键结果（尽量保留数值，字符串数组）\n"
+            "- novelty：相对已有工作的创新点\n"
+        ),
+    },
+}
+
+
+def template_label(name: str | None) -> str:
+    return TEMPLATES.get(name or "general", TEMPLATES["general"])["label"]
 
 
 def _pick_source(cfg: Config, slug: str, paper: dict):
-    """优先用中文译文，但译文明显残缺时（上次翻译中断留下的）改用原文。
-
-    译文比原文短太多基本只有一个原因：翻译中途失败或只写了一半。
-    拿这种文本做摘要，模型会一本正经地总结残缺内容，比不做还糟。
-    """
+    """优先用中文译文，但译文明显残缺时（上次翻译中断留下的）改用原文。"""
     translated = cfg.md_path(slug, paper, "zh")
     raw = cfg.md_path(slug, paper, "md")
     if translated.exists() and translated.stat().st_size > 0:
@@ -39,8 +75,27 @@ def _year(paper: dict) -> int | None:
     return int(match.group(0)) if match else None
 
 
-def _summarize_text(llm: DeepSeek, cfg: Config, text: str) -> dict:
-    system = cfg.prompt("summarize")
+def _validate(data) -> dict:
+    """模型返回空对象 / 缺关键结论时视为失败，不让空摘要写进库里。"""
+    if not isinstance(data, dict):
+        raise ValueError("模型返回的不是 JSON 对象")
+    one = str(data.get("one_sentence") or "").strip()
+    findings = data.get("findings")
+    if isinstance(findings, str):
+        findings = [findings] if findings.strip() else []
+        data["findings"] = findings
+    findings = [str(item).strip() for item in (findings or []) if str(item).strip()]
+    if not one and not findings:
+        raise ValueError("模型返回空摘要：缺少一句话结论和主要结论")
+    if not one:
+        data["one_sentence"] = findings[0]
+    if not findings:
+        data["findings"] = [one]
+    return data
+
+
+def _summarize_text(llm: DeepSeek, cfg: Config, text: str, template: str = "general") -> dict:
+    system = cfg.prompt("summarize") + TEMPLATES.get(template, TEMPLATES["general"])["extra"]
     limit = int(cfg.get("deepseek.summary_chars", 55000))
     if len(text) <= limit:
         reply = llm.chat(
@@ -73,11 +128,7 @@ def _summarize_text(llm: DeepSeek, cfg: Config, text: str) -> dict:
 
 
 def _title_ok(original: str, candidate: str) -> bool:
-    """模型给的中文题名必须与原题名对得上，否则当作它胡说，用原题名。
-
-    原文是英文时，中文译名本来就和原名字面对不上，直接采用；
-    原文是中文时，要求两者共享至少 4 个连续汉字。
-    """
+    """模型给的中文题名必须与原题名对得上，否则当作它胡说，用原题名。"""
     original = (original or "").strip()
     candidate = (candidate or "").strip()
     if not candidate:
@@ -92,7 +143,16 @@ def _title_ok(original: str, candidate: str) -> bool:
     return False
 
 
-def render(cfg: Config, paper: dict, data: dict) -> str:
+def _clean(value) -> str:
+    if isinstance(value, list):
+        value = "；".join(str(item).strip() for item in value if str(item).strip())
+    return str(value or "").strip()
+
+
+def render(cfg: Config, paper: dict, data: dict, template: str | None = None) -> str:
+    tpl = template or data.get("template") or "general"
+    if tpl not in TEMPLATES:
+        tpl = "general"
     original_title = str(paper.get("title") or "")
     candidate = str(data.get("title_zh") or "").strip()
     meta = {
@@ -104,6 +164,7 @@ def render(cfg: Config, paper: dict, data: dict) -> str:
         "database": paper.get("database"),
         "category": paper.get("category"),
         "topic": cfg.topic,
+        "template": TEMPLATES[tpl]["label"],
         "keywords": data.get("keywords") or [],
         "confidence": data.get("confidence"),
     }
@@ -119,35 +180,79 @@ def render(cfg: Config, paper: dict, data: dict) -> str:
         ("来源", paper.get("source")),
         ("年份", _year(paper)),
         ("分类", paper.get("category")),
+        ("摘要模板", TEMPLATES[tpl]["label"]),
     ]
     for label, value in facts:
         if value:
             lines.append(f"- **{label}**：{value}")
     lines.append("")
 
-    def section(title: str, body: str | None) -> None:
-        if body and body.strip():
-            lines.extend([f"## {title}", "", body.strip(), ""])
+    def section(title: str, body, empty: str | None = MISSING) -> None:
+        text = _clean(body)
+        if text:
+            lines.extend([f"## {title}", "", text, ""])
+        elif empty:
+            lines.extend([f"## {title}", "", empty, ""])
 
-    def bullets(title: str, items, empty: str | None = None) -> None:
+    def bullets(title: str, items, empty: str | None = MISSING) -> None:
+        if isinstance(items, str):
+            items = [items]
         items = [str(item).strip() for item in (items or []) if str(item).strip()]
         if items:
             lines.extend([f"## {title}", ""] + [f"- {item}" for item in items] + [""])
         elif empty:
             lines.extend([f"## {title}", "", empty, ""])
 
-    section("研究问题", data.get("research_question"))
-    section("方法与数据", "\n\n".join(x for x in [data.get("method"), data.get("data_and_sample")] if x))
-    bullets("主要结论", data.get("findings"))
-    bullets("创新点", data.get("contributions"), "原文未明确说明。")
-    bullets("局限", data.get("limitations"))
+    if tpl == "humanities":
+        section("研究问题", data.get("research_question"))
+        section("理论框架", data.get("theoretical_framework"))
+        section("史料与研究对象", data.get("materials") or data.get("data_and_sample"))
+        section("研究方法", data.get("method"))
+        bullets("学术争议与对话", data.get("debates"))
+        bullets("论证脉络", data.get("argument_path"))
+        bullets("主要结论", data.get("findings"))
+        bullets("创新点", data.get("contributions"))
+        bullets("局限", data.get("limitations"))
+    elif tpl == "stem":
+        section("研究目标", data.get("objective") or data.get("research_question"))
+        section("研究问题", data.get("research_question"))
+        section("实验设计与方法", data.get("experimental_design") or data.get("method"))
+        section("数据来源", data.get("data_source") or data.get("data_and_sample"))
+        bullets("关键结果", data.get("results") or data.get("findings"))
+        bullets("创新点", data.get("novelty") or data.get("contributions"))
+        bullets("局限", data.get("limitations"))
+    else:
+        section("研究问题", data.get("research_question"))
+        section("方法与数据", "\n\n".join(x for x in [_clean(data.get("method")), _clean(data.get("data_and_sample"))] if x))
+        bullets("主要结论", data.get("findings"))
+        bullets("创新点", data.get("contributions"), "原文未明确说明。")
+        bullets("局限", data.get("limitations"))
 
+    evidence = data.get("evidence")
     quotes = [q for q in (data.get("quotes") or []) if isinstance(q, dict) and q.get("text")]
     if quotes:
+        ev_by_index = {item.get("index"): item for item in (evidence or []) if isinstance(item, dict)}
         lines += ["## 可引用观点", ""]
-        for quote in quotes:
-            lines.append(f"- p.{quote.get('page') or 0}：{quote['text']}")
-        lines.append("")
+        for index, quote in enumerate(quotes):
+            item = ev_by_index.get(index, {})
+            page = item.get("page") if item else quote.get("page")
+            status = item.get("status") if item else "pending"
+            kind = item.get("match_kind") or ("exact" if status == "verified" else "none")
+            loc = f"PDF 第 {page} 页" if page else "未在正文中定位"
+            if kind == "exact":
+                mark = "原文精确匹配（已核对，自动；仍建议人工复核）"
+            elif kind == "similar":
+                mark = "相似候选，待核对"
+            else:
+                mark = "未定位，待核对"
+            lines.append(f"- {quote['text']}（{loc} · {mark}）")
+            if kind == "similar" and item.get("warnings"):
+                lines.append(f"  - 差异提示：{'；'.join(item['warnings'])}")
+        lines += [
+            "> 证据状态说明：已核对=引文在提取正文中逐字出现（自动匹配，不等同于人工确认）；"
+            "相似候选 / 未定位=待核对，请打开 PDF 人工核对；人工确认与存疑以用户层标记为准。",
+            "",
+        ]
 
     if data.get("confidence") and data["confidence"] != "high":
         lines += [f"> 摘要置信度：{data['confidence']}（{data.get('confidence_reason') or '未说明'}）", ""]
@@ -155,10 +260,20 @@ def render(cfg: Config, paper: dict, data: dict) -> str:
     return "\n".join(lines)
 
 
-def summarize(cfg: Config, state: State, slugs: list[str] | None = None, force: bool = False, log=print, progress=None) -> dict:
+def summarize(
+    cfg: Config,
+    state: State,
+    slugs: list[str] | None = None,
+    force: bool = False,
+    template: str | None = None,
+    log=print,
+    progress=None,
+    should_stop=None,
+) -> dict:
     llm = DeepSeek.from_config(cfg)
     cfg.meta_dir.mkdir(parents=True, exist_ok=True)
     stats = {"ok": 0, "skipped": 0, "failed": 0}
+    default_tpl = template or str(cfg.get("summary.template", "general") or "general")
 
     queue = slugs or list(state.papers)
     total = len(queue)
@@ -166,11 +281,17 @@ def summarize(cfg: Config, state: State, slugs: list[str] | None = None, force: 
         paper = state.papers.get(slug)
         if progress:
             progress(index - 1, total, (paper or {}).get("title") or slug)
+        if should_stop and should_stop():
+            log("已取消：摘要阶段提前结束")
+            break
         if paper is None:
             continue
         if state.done(slug, "summarize") and not force:
             stats["skipped"] += 1
             continue
+        tpl = template or paper.get("template") or default_tpl
+        if tpl not in TEMPLATES:
+            tpl = "general"
         source, lang = _pick_source(cfg, slug, paper)
         if source is None:
             state.mark(slug, "summarize", ok=False, error="没有可用的 Markdown")
@@ -178,7 +299,7 @@ def summarize(cfg: Config, state: State, slugs: list[str] | None = None, force: 
             log(f"[失败] {paper.get('title', slug)}：没有 Markdown")
             continue
 
-        log(f"[摘要] {paper.get('title', slug)}（{'中文译文' if lang == 'zh' else '原文'}）")
+        log(f"[摘要] {paper.get('title', slug)}（{'中文译文' if lang == 'zh' else '原文'} · {TEMPLATES[tpl]['label']}模板）")
         if lang == "orig" and cfg.md_path(slug, paper, "zh").exists():
             log("   译文比原文短太多，像是上次没译完，这次直接用原文摘要")
         try:
@@ -186,17 +307,22 @@ def summarize(cfg: Config, state: State, slugs: list[str] | None = None, force: 
             data = None
             for attempt in (1, 2):
                 try:
-                    data = _summarize_text(llm, cfg, text)
+                    data = _validate(_summarize_text(llm, cfg, text, tpl))
                     break
                 except (LLMError, ValueError) as exc:
-                    # 模型偶尔会吐出被截断的 JSON，重试一次再放弃
                     if attempt == 1:
                         log(f"   摘要返回不完整（{reason(exc)}），重试一次")
                         continue
                     raise
+            raw_md = cfg.md_path(slug, paper, "md")
+            evidence = verify_quotes(raw_md.read_text(encoding="utf-8") if raw_md.exists() else text, data.get("quotes"))
+            data["evidence"] = evidence
+            data["template"] = tpl
+            data["generated_at"] = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
+            data["source_lang"] = lang
             write_json(cfg.meta_dir / f"{slug}.json", data)
             out = cfg.md_path(slug, paper, "summary", fresh=True)
-            out.write_text(render(cfg, paper, data), encoding="utf-8")
+            out.write_text(render(cfg, paper, data, tpl), encoding="utf-8")
             legacy = cfg.md_dir / f"{slug}.summary.md"
             if legacy != out and legacy.exists():
                 legacy.unlink(missing_ok=True)
@@ -211,9 +337,29 @@ def summarize(cfg: Config, state: State, slugs: list[str] | None = None, force: 
             log(f"   失败：{reason(exc)}（跳过这一篇，继续后面的）")
             continue
 
-        state.mark(slug, "summarize", ok=True, artifact=str(out), confidence=data.get("confidence"), source=lang)
+        verified = sum(1 for item in evidence if item.get("status") == "verified")
+        pending = len(evidence) - verified
+        similar = sum(1 for item in evidence if item.get("match_kind") == "similar")
+        state.mark(
+            slug,
+            "summarize",
+            ok=True,
+            artifact=str(out),
+            confidence=data.get("confidence"),
+            source=lang,
+            template=tpl,
+            evidence={"verified": verified, "pending": pending},
+        )
+        state.upsert(slug, template=tpl)
+        if paper.get("note_path") and force:
+            state.upsert(slug, note_stale=True)
+        state.save()
         stats["ok"] += 1
-        log(f"   {data.get('confidence', '?')} → {out.name}｜{(data.get('one_sentence') or '').strip()}")
+        log(
+            f"   {data.get('confidence', '?')} → {out.name}｜证据 {verified} 条原文匹配 / {pending} 条待核对"
+            + (f"（其中 {similar} 条相似候选）" if similar else "")
+            + f"｜{(data.get('one_sentence') or '').strip()}"
+        )
 
     if progress:
         progress(total, total, "")

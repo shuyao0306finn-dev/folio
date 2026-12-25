@@ -40,7 +40,7 @@ def scan(cfg: Config, state: State, log=print) -> dict:
     return {"added": added, "total": len(state.papers)}
 
 
-def convert(cfg: Config, state: State, slugs: list[str] | None = None, force: bool = False, log=print, progress=None) -> dict:
+def convert(cfg: Config, state: State, slugs: list[str] | None = None, force: bool = False, log=print, progress=None, should_stop=None) -> dict:
     cfg.md_dir.mkdir(parents=True, exist_ok=True)
     stats = {"ok": 0, "skipped": 0, "failed": 0}
     queue = slugs or list(state.papers)
@@ -49,6 +49,9 @@ def convert(cfg: Config, state: State, slugs: list[str] | None = None, force: bo
         paper = state.papers.get(slug)
         if progress:
             progress(index - 1, total, (paper or {}).get("title") or slug)
+        if should_stop and should_stop():
+            log("已取消：转换阶段提前结束")
+            break
         if paper is None:
             continue
         if state.done(slug, "convert") and not force:

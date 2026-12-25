@@ -92,6 +92,8 @@ def read(cfg: Config) -> dict:
         "obsidian_vault": str(cfg.path_value("obsidian.vault") or ""),
         "obsidian_root": str(cfg.get("obsidian.root", "文献库") or "文献库"),
         "translate_enabled": bool(cfg.get("translate.enabled", False)),
+        "translate_backfill": bool(cfg.get("translate.backfill", False)),
+        "summary_template": str(cfg.get("summary.template", "general") or "general"),
         "detected_vault": str(paths.detect_vault() or ""),
     }
 
@@ -147,6 +149,15 @@ def apply(cfg: Config, data: dict) -> dict:
         put("obsidian", "root", obsidian_root, "Obsidian 目录名")
     if "translate_enabled" in data:
         put("translate", "enabled", bool(data.get("translate_enabled")), "全文翻译开关")
+    if "translate_backfill" in data:
+        put("translate", "backfill", bool(data.get("translate_backfill")), "旧文献补译策略")
+    template = str(data.get("summary_template") or "").strip()
+    if template:
+        from .summarize import TEMPLATES
+
+        if template not in TEMPLATES:
+            raise ValueError(f"未知的摘要模板：{template}")
+        put("summary", "template", template, "默认摘要模板")
 
     cfg.path.write_text(config_text, encoding="utf-8")
     env_path = cfg.env_path()

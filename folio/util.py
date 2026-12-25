@@ -135,6 +135,49 @@ def write_json(path: Path, data) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _repair_json(text: str) -> str:
+    """修模型 JSON 的常见小毛病：字符串里没转义的英文引号、尾随逗号。"""
+    out: list[str] = []
+    in_str = False
+    escaped = False
+    index = 0
+    size = len(text)
+    while index < size:
+        ch = text[index]
+        if not in_str:
+            if ch == '"':
+                in_str = True
+            out.append(ch)
+            index += 1
+            continue
+        if escaped:
+            out.append(ch)
+            escaped = False
+            index += 1
+            continue
+        if ch == "\\":
+            out.append(ch)
+            escaped = True
+            index += 1
+            continue
+        if ch == '"':
+            look = index + 1
+            while look < size and text[look] in " \t\r\n":
+                look += 1
+            if look >= size or text[look] in ":,}]":
+                in_str = False
+                out.append(ch)
+            else:
+                # 字符串内部的英文双引号（例如从论文里抄来的 "时间消耗"）：转义掉
+                out.append('\\"')
+            index += 1
+            continue
+        out.append(ch)
+        index += 1
+    repaired = "".join(out)
+    return re.sub(r",\s*([}\]])", r"\1", repaired)
+
+
 def parse_json_reply(text: str) -> dict:
     text = (text or "").strip()
     fence = re.search(r"```(?:json)?\s*(.+?)```", text, re.S)
@@ -145,5 +188,9 @@ def parse_json_reply(text: str) -> dict:
     except json.JSONDecodeError:
         start, end = text.find("{"), text.rfind("}")
         if start != -1 and end > start:
-            return json.loads(text[start : end + 1])
+            candidate = text[start : end + 1]
+            try:
+                return json.loads(candidate)
+            except json.JSONDecodeError:
+                return json.loads(_repair_json(candidate))
         raise

@@ -1,11 +1,14 @@
 """生成 Folio 图标：近黑圆角底 + 白色 F 折角标记，和界面里的 logo 同源。"""
 
-import shutil
-import subprocess
+from urllib.parse import quote
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+MARK = [
+    [(26,29),(77,19),(77,32),(40,40),(40,76),(26,81)],
+    [(46,46),(70,41),(70,54),(46,59)],
+]
 SCALE = 4
 SIZE = 1024
 BIG = SIZE * SCALE
@@ -22,20 +25,9 @@ def draw(size: int) -> Image.Image:
     radius = int(BIG * 0.222)
     d.rounded_rectangle([pad, pad, BIG - pad, BIG - pad], radius=radius, fill=INK)
 
-    # F 折角标记，与界面 logo 的 6,18 6,6 17,6 6,12 14,12 同比例
-    w = int(BIG * 0.082)
-    x0 = int(BIG * 0.344)
-    y0 = int(BIG * 0.282)
-    x1 = int(BIG * 0.672)
-    y1 = int(BIG * 0.718)
-    xm = int(BIG * 0.583)
-    ym = int(BIG * 0.497)
-    for a, b in (((x0, y1), (x0, y0)), ((x0, y0), (x1, y0)), ((x0, ym), (xm, ym))):
-        d.line([a, b], fill=PAPER, width=w)
-        r = w / 2
-        for point in (a, b):
-            d.ellipse([point[0] - r, point[1] - r, point[0] + r, point[1] + r], fill=PAPER)
-
+    # Two stacked page folds form an F. Match the 100-unit SVG glyph.
+    for poly in MARK:
+        d.polygon([(pad + x*(BIG-2*pad)/100,pad + y*(BIG-2*pad)/100) for x,y in poly],fill=PAPER)
     return big.resize((size, size), Image.LANCZOS)
 
 
@@ -44,16 +36,22 @@ def main() -> None:
     assets = root / "assets"
     assets.mkdir(exist_ok=True)
     iconset = assets / "Folio.iconset"
-    shutil.rmtree(iconset, ignore_errors=True)
-    iconset.mkdir()
+    iconset.mkdir(exist_ok=True)
 
+    paths = "".join("M" + " ".join(f"{x} {y}" for x,y in poly) + "Z" for poly in MARK)
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#0a0a0b"/><path fill="#fff" d="{paths}"/></svg>'
+    (assets / "Folio.svg").write_text(svg,encoding="utf-8")
+    web = root / "folio/web/index.html"
+    import re
+    markup = re.sub(r'data:image/svg\+xml,[^"]+', "data:image/svg+xml,"+quote(svg,safe=""), web.read_text(encoding="utf-8"))
+    web.write_text(markup,encoding="utf-8")
     for base in (16, 32, 64, 128, 256, 512):
         draw(base).save(iconset / f"icon_{base}x{base}.png")
         draw(base * 2).save(iconset / f"icon_{base}x{base}@2x.png")
     draw(512).save(assets / "icon-512.png")
     draw(1024).save(assets / "icon-1024.png")
 
-    subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(assets / "Folio.icns")], check=True)
+    draw(1024).save(assets / "Folio.icns", format="ICNS")
     print(f"图标已生成：{assets / 'Folio.icns'}")
 
 

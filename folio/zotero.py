@@ -92,24 +92,24 @@ class Zotero:
         return key
 
     # ---- 条目 ----
-    def find_by_slug(self, slug: str) -> str | None:
+    def find_by_slug(self, slug: str, collection: str) -> str | None:
         """按 extra 里的 Folio slug 找已有条目，避免重复建档。"""
         marker = f"Folio slug: {slug}"
         start = 0
         while True:
-            data = self._request("GET", f"items/top?limit=100&start={start}").json()
+            data = self._request("GET", f"collections/{collection}/items/top?limit=100&start={start}").json()
             if not data:
                 return None
             for item in data:
-                if marker in str((item.get("data") or {}).get("extra") or ""):
+                if marker in str((item.get("data") or {}).get("extra") or "").splitlines():
                     return item["key"]
             if len(data) < 100:
                 return None
             start += 100
 
-    def find_by_tag(self, tag: str) -> str | None:
+    def find_by_tag(self, tag: str, collection: str) -> str | None:
         """旧版本把 slug 当标签；新版本不再用，只用于认领历史条目。"""
-        data = self._request("GET", f"items?tag={requests.utils.quote(tag)}&limit=1").json()
+        data = self._request("GET", f"collections/{collection}/items/top?tag={requests.utils.quote(tag)}&limit=1").json()
         return data[0]["key"] if data else None
 
     def create_item(self, payload: dict) -> str:
@@ -118,12 +118,12 @@ class Zotero:
 
     # ---- 附件 ----
     def ensure_pdf(self, parent_key: str, pdf: Path, title: str) -> bool:
-        """条目已在时用：云端文件完整就跳过，残缺的附件（空壳/内容不一致）删掉重传。"""
+        """条目已在时用：核实云端文件，保留旧版本及暂时无法验证的附件。"""
         digest = hashlib.md5(pdf.read_bytes()).hexdigest()
         try:
             children = self._request("GET", f"items/{parent_key}/children").json()
-        except (ZoteroError, ValueError):
-            children = []
+        except (ZoteroError, ValueError) as exc:
+            raise ZoteroError("暂时无法检查已有附件，请稍后重试") from exc
         for child in children or []:
             data = child.get("data") or {}
             if data.get("itemType") != "attachment" or data.get("contentType") != "application/pdf":
@@ -133,10 +133,11 @@ class Zotero:
                 continue
             stored = str(data.get("md5") or "").lower()
             if stored and stored != digest:
-                pass  # 内容是别的版本，重建
-            elif self._file_ok(key):
+                continue  # A different version belongs to the user.
+            if self._file_ok(key, digest):
                 return True
-            self._delete_item(key, child.get("version") or data.get("version"))
+            if stored == digest:
+                raise ZoteroError("已有附件暂时无法下载核实，已保留原件，请稍后重试")
         return self.upload_pdf(parent_key, pdf, title)
 
     def _delete_item(self, key: str, version=None) -> None:

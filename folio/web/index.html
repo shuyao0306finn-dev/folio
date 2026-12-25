@@ -2,326 +2,472 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Folio · 文献全流程</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2316150f'/%3E%3Cpath d='M7 17V7h9M7 12h7' stroke='%23fffefa' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E">
-<script>
-  // 先把主题定下来，避免刷新时闪一下
-  (function () {
-    var saved = null;
-    var forced = new URLSearchParams(location.search).get('theme');
-    try { saved = localStorage.getItem('folio.theme'); } catch (e) {}
-    var dark = forced
-      ? forced === 'dark'
-      : (saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  })();
-</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Folio · 对开本</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2224%22%20fill%3D%22%230a0a0b%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M26%2029%2077%2019%2077%2032%2040%2040%2040%2076%2026%2081ZM46%2046%2070%2041%2070%2054%2046%2059Z%22%2F%3E%3C%2Fsvg%3E">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
-<div class="page">
-
-  <header class="topbar">
-    <div class="brand">
-      <span class="logo" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-          <path d="M6 18V6h11M6 12h8"/>
-        </svg>
-      </span>
-      <span class="brand-name"><strong>Folio</strong><span>对开本 · 文献全流程</span></span>
+<div class="desktop">
+  <header class="titlebar">
+    <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="title-name"><img width="21" height="21" alt="" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2224%22%20fill%3D%22%230a0a0b%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M26%2029%2077%2019%2077%2032%2040%2040%2040%2076%2026%2081ZM46%2046%2070%2041%2070%2054%2046%2059Z%22%2F%3E%3C%2Fsvg%3E">Folio<span>对开本 · 文献全流程</span></span>
+    <span class="mode-badge" id="modeBadge" hidden title="当前数据来源"><i aria-hidden="true"></i><span id="modeText">连接中</span></span>
+    <span class="title-spacer"></span>
+    <span class="job-pill" id="jobPill"><i aria-hidden="true"></i><b id="jobText">待命</b></span>
+    <button class="btn ghost xs" id="btnCancelJob" type="button" hidden>取消任务</button>
+    <div class="seg" id="demoSeg" hidden title="示例场景切换（仅示例模式）">
+      <button type="button" data-state="empty">空库</button>
+      <button type="button" data-state="mid">进行中</button>
+      <button type="button" data-state="done" class="on">已完成</button>
     </div>
-    <span class="topbar-divider" aria-hidden="true"></span>
-    <div class="lib">
-      <span class="lib-topic" id="topic">加载中…</span>
-      <span class="lib-path" id="root"></span>
-    </div>
-    <div class="topbar-right">
-      <span class="job-pill" id="jobPill"><i aria-hidden="true"></i><span id="jobPillText">待命</span></span>
-      <button class="tbtn icon" id="btn-theme" type="button" title="切换深浅色" aria-label="切换深浅色">
-        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
-        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg>
-      </button>
-      <button class="tbtn" id="btn-onboard" type="button">五步清单</button>
-      <button class="tbtn" id="btn-settings" type="button">设置</button>
-      <button class="tbtn" id="btn-guide" type="button">使用指南</button>
-    </div>
+    <button class="tbtn icon" id="btnTheme" type="button" title="切换深浅色" aria-label="切换深浅色">
+      <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+      <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg>
+    </button>
   </header>
 
-  <div class="notice" id="notice" hidden></div>
-
-  <main class="layout">
-    <section class="main-col">
-
-      <!-- 下一步 -->
-      <section class="hero" id="nextCard">
-        <span class="kicker">下一步 · Next</span>
-        <h1 id="nextTitle">正在读取状态…</h1>
-        <p class="hero-desc" id="nextDesc">稍等。</p>
-        <div class="hero-actions" id="nextActions"></div>
-        <div class="run-strip" id="runStrip" hidden>
-          <span class="bar"><i id="runBar"></i></span>
-          <span class="run-meta" id="runMeta"></span>
-        </div>
-        <div class="hero-stamp" aria-hidden="true">
-          <div class="hero-num" id="heroNum"><span id="heroNumValue">00</span><small id="heroNumLabel">篇 · 等待放入</small></div>
-          <div class="seal" id="heroSeal" hidden>已<br>归档</div>
-        </div>
-      </section>
-
-      <!-- 五段流程 -->
-      <section class="rail">
-        <div class="rail-head">
-          <div>
-            <h3>五段流程</h3><span class="hint">点一段单独跑；已完成的会跳过</span>
-          </div>
-          <div class="head-actions">
-            <button class="btn ghost sm" id="btn-scan" type="button">扫描 PDF</button>
-            <button class="btn primary sm" id="btn-run" type="button">全流程一键跑</button>
-          </div>
-        </div>
-        <ol class="stages" id="stages"></ol>
-      </section>
-
-      <!-- 文献清单 -->
-      <section class="library">
-        <div class="lib-head">
-          <h3>文献清单</h3>
-          <span class="lib-count" id="tableHint">—</span>
-          <div class="lib-tools">
-            <button class="btn ghost sm" id="btn-failed" type="button" hidden>只看失败</button>
-            <label class="search">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4" stroke-linecap="round"/></svg>
-              <input type="search" id="filter" placeholder="筛选题名 / 作者 / 分类" aria-label="筛选题名、作者或分类">
-            </label>
-          </div>
-        </div>
-        <div class="rows" id="rows"></div>
-        <div class="empty" id="empty" hidden>
-          <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M17 8h20l12 12v36a4 4 0 0 1-4 4H17a4 4 0 0 1-4-4V12a4 4 0 0 1 4-4Z"/>
-            <path d="M37 8v12h12"/><path d="M22 34h20M22 42h13"/>
-          </svg>
-          <strong>清单还是空的</strong>
-          <p>在右侧打开知网自己勾选，或把 PDF 放进 <code>pdf/</code> 后点「扫描 PDF」。</p>
-        </div>
-      </section>
-
-    </section>
-
-    <aside class="side-col">
-
-      <!-- 从知网取文献 -->
-      <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h3>从知网取文献</h3>
-            <p class="sub">你在知网里自己登录、检索、勾选</p>
-          </div>
-          <button class="icon-btn tiny" id="btn-preflight" type="button" title="检查浏览器通道与登录状态" aria-label="预检环境">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="3.2"/></svg>
-          </button>
-        </div>
-
-        <div class="gate" id="cnkiGate" data-state="unknown">
-          <div class="gate-line">
-            <span class="gate-dot"></span>
-            <span class="gate-text" id="gateText">先在浏览器新标签页打开知网，登录、检索、勾选，再回来读清单</span>
-          </div>
-        </div>
-
-        <div class="steps">
-          <div class="step" id="stepOpen">
-            <span class="step-no">01</span>
-            <div>
-              <div class="step-title">打开知网</div>
-              <div class="step-sub">新标签页打开，不动你正在看的页面</div>
-            </div>
-            <button class="btn ghost sm" id="btn-open-cnki" type="button">打开</button>
-          </div>
-          <div class="step" id="stepCollect">
-            <span class="step-no">02</span>
-            <div>
-              <div class="step-title">读取勾选</div>
-              <div class="step-sub">只读你打勾的那几篇，不自动检索</div>
-            </div>
-            <button class="btn sm" id="btn-collect" type="button">读取</button>
-          </div>
-        </div>
-
-        <details class="adv" id="adv">
-          <summary>高级选项<span id="advSum"></span></summary>
-          <div class="adv-body">
-            <div class="field-row">
-              <label class="field"><span>下载间隔（秒）</span><input class="input mono" type="number" id="interval" value="10" min="0" max="120"></label>
-            </div>
-            <p class="note">下载时复用那个知网标签页逐篇打开详情页点「PDF 下载」。间隔太小容易触发安全验证；被挡住的条目会写明原因（付费、无 PDF 入口、验证）。</p>
-          </div>
-        </details>
-
-        <div class="cnki-result" id="cnkiResult" hidden></div>
-      </section>
-
-      <!-- 运行日志 -->
-      <section class="panel">
-        <div class="log-head">
-          <h3>运行日志</h3>
-          <span class="tag" id="jobstate">待命</span>
-        </div>
-        <div class="log" id="log" aria-live="polite">
-          <p class="log-empty">还没有任务。点上面的按钮开始。</p>
-        </div>
-      </section>
-
-      <!-- 环境体检 -->
-      <div class="health-head">
-        <span>环境</span>
-        <button class="tbtn" id="btn-health" type="button">重新体检</button>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="logo" alt="" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2224%22%20fill%3D%22%230a0a0b%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M26%2029%2077%2019%2077%2032%2040%2040%2040%2076%2026%2081ZM46%2046%2070%2041%2070%2054%2046%2059Z%22%2F%3E%3C%2Fsvg%3E">
+        <span class="brand-name"><strong>Folio</strong><span>对开本</span></span>
       </div>
-      <ul class="status-chips" id="health">
-        <li class="health-empty">正在检查…</li>
-      </ul>
 
+      <div class="nav-label">工作台</div>
+      <nav class="nav" id="navMain" aria-label="主导航">
+        <button type="button" data-view="dashboard" class="active">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
+          <span>工作台</span>
+        </button>
+        <button type="button" data-view="reader">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 5.5c2.5-.8 5-.8 8 .5 3-1.3 5.5-1.3 8-.5V19c-2.5-.8-5-.8-8 .5-3-1.3-5.5-1.3-8-.5Z"/><path d="M12 6v13.5"/></svg>
+          <span>阅读</span>
+          <span class="count" id="navReader">—</span>
+        </button>
+        <button type="button" data-view="compare">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 6h7v12H4zM13 6h7v12h-7z"/><path d="M7 10h1M16 10h1M7 14h1M16 14h1"/></svg>
+          <span>对比</span>
+          <span class="count" id="navCompare">0</span>
+        </button>
+      </nav>
+
+      <div class="nav-label">配置与帮助</div>
+      <nav class="nav" aria-label="配置与帮助">
+        <button type="button" data-view="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M18 6l-1.4 1.4M7.4 16.6 6 18"/></svg>
+          <span>设置</span>
+        </button>
+        <button type="button" data-view="guide">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v12.5H7.5A2.5 2.5 0 0 1 5 17Z"/><path d="M17 7h2v12.5h-2M8.5 8.5h5M8.5 12h5"/></svg>
+          <span>使用指南</span>
+        </button>
+        <button type="button" id="btnOnboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 12.5 10 17l9-10"/></svg>
+          <span>五步清单</span>
+          <span class="count" id="navOnboard">0/5</span>
+        </button>
+      </nav>
+
+      <div class="lib-card">
+        <div class="k">当前文献库</div>
+        <div class="t" id="sideTopic">—</div>
+        <div class="p" id="sidePath">—</div>
+      </div>
+
+      <div class="side-foot">
+        <div class="k">环境体检</div>
+        <div class="status-chips" id="chips"></div>
+      </div>
     </aside>
-  </main>
 
-  <footer id="footer">本机运行</footer>
-</div>
+    <main class="content" id="content">
 
-<!-- 文献详情抽屉 -->
-<div class="drawer" id="drawer" hidden>
-  <div class="drawer-backdrop" data-close></div>
-  <aside class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="dwTitle">
-    <header class="dw-head">
-      <div class="dw-head-main">
-        <span class="kicker">文献详情</span>
-        <h2 id="dwTitle">—</h2>
-        <p class="dw-meta" id="dwMeta"></p>
-      </div>
-      <button class="icon-btn" data-close type="button" aria-label="关闭">×</button>
-    </header>
+      <!-- ============ 工作台 ============ -->
+      <section class="view active" data-view="dashboard">
+        <div class="demo-note" id="demoNote" hidden>
+          <span>◆</span>
+          <span><b>示例模式 · 示例数据</b>：当前没有连接本地 Folio 服务，页面里是教学样例，所有操作只在浏览器内存里演示，不会真的打开知网、写入 Zotero 或 Obsidian。要处理自己的 PDF，请启动本地程序 <code>Folio.app</code>（或 <code>folio ui</code>）。</span>
+        </div>
+        <div class="dup-banner" id="dupBanner" hidden>
+          <span id="dupText"></span>
+          <button class="btn ghost sm" id="btnDupView" type="button">查看并处理</button>
+        </div>
+        <div class="layout">
+          <div class="main-col">
+            <section class="hero">
+              <span class="kicker" id="heroKicker">下一步 · Next</span>
+              <h1 id="heroTitle">正在读取文献库…</h1>
+              <p class="hero-desc" id="heroDesc"></p>
+              <div class="hero-actions" id="heroActions"></div>
+              <div class="run-strip" id="runStrip" hidden>
+                <span class="bar"><i id="runBar"></i></span>
+                <span class="run-meta" id="runMeta"></span>
+                <button class="btn ghost xs" id="btnCancelJob2" type="button">取消</button>
+              </div>
+              <div class="hero-stamp" aria-hidden="true">
+                <div class="hero-num"><span id="heroNumValue">00</span><small id="heroNumLabel">篇 · 文献</small></div>
+                <div class="seal" id="heroSeal">待<br>开始</div>
+              </div>
+            </section>
 
-    <div class="dw-body">
-      <ol class="dw-stages" id="dwStages"></ol>
+            <section class="import-bar" id="importBar" aria-label="导入文献">
+              <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="导入 PDF：点击选择或把文件拖到这里">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5M7.5 9.5 12 5l4.5 4.5"/><path d="M4.5 15v3A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5v-3"/></svg>
+                <div>
+                  <b id="dropTitle">导入 PDF：点击选择，或把文件拖到这里</b>
+                  <span id="dropSub">支持一次多篇；格式、大小、重复都会当场校验并说明原因</span>
+                </div>
+              </div>
+              <div class="import-actions">
+                <button class="btn ghost sm" id="btnPickRis" type="button">导入 RIS / BibTeX 题录</button>
+                <button class="btn ghost sm" id="btnScan" type="button">扫描 pdf/ 目录</button>
+              </div>
+              <input type="file" id="fileInput" accept=".pdf,application/pdf" multiple hidden>
+              <input type="file" id="risInput" accept=".ris,.bib,.bibtex,.txt" hidden>
+            </section>
 
-      <div class="dw-tabs" id="dwTabs">
-        <button class="tab active" data-tab="summary" type="button">摘要</button>
-        <button class="tab" data-tab="md" type="button">原文</button>
-        <button class="tab" data-tab="zh" type="button">译文</button>
-      </div>
-      <div class="dw-text" id="dwText"><p class="muted">正在读取…</p></div>
-    </div>
+            <section class="rail">
+              <div class="rail-head">
+                <div><h3>五段流程</h3><span class="hint" id="railHint">点一段单独跑；前置没完成的会提示先补哪一步</span></div>
+                <div class="head-actions">
+                  <button class="btn primary sm" id="btnRun" type="button">全流程一键跑</button>
+                </div>
+              </div>
+              <ol class="stages" id="stages"></ol>
+            </section>
 
-    <footer class="dw-foot">
-      <button class="btn ghost sm" id="dwForce" type="button">整篇强制重跑</button>
-      <button class="btn primary sm" id="dwNext" type="button">跑下一段</button>
-    </footer>
-  </aside>
-</div>
+            <section class="library">
+              <div class="lib-head">
+                <h3>文献清单</h3>
+                <span class="lib-count" id="tableHint">0 篇</span>
+                <div class="lib-tools">
+                  <button class="btn ghost sm" id="btnCompareSelected" type="button" hidden>对比所选</button>
+                  <button class="btn ghost sm" id="btnFailed" type="button" hidden>只看失败</button>
+                  <label class="search">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4" stroke-linecap="round"/></svg>
+                    <input type="search" id="filter" placeholder="筛选题名 / 作者 / 分类" aria-label="筛选题名、作者或分类">
+                  </label>
+                </div>
+              </div>
+              <div class="rows" id="rows"></div>
+              <div class="empty" id="empty" hidden>
+                <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 12h24l12 12v28H14Z"/><path d="M38 12v12h12"/><path d="M22 34h20M22 42h14"/></svg>
+                <b id="emptyTitle">清单还是空的</b>
+                <span id="emptyDesc">导入一篇 PDF，或从知网勾选下载；也可以先用示例体验一遍。</span>
+                <div class="hero-actions" id="emptyActions" style="justify-content:center"></div>
+              </div>
+            </section>
+          </div>
 
-<!-- 设置 -->
-<div class="modal" id="settings" hidden>
-  <div class="backdrop" data-close></div>
-  <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="setHeading">
-    <button class="dialog-close" id="setClose" type="button" aria-label="关闭设置">×</button>
-    <div class="set-body">
-      <span class="kicker">设置</span>
-      <h2 id="setHeading">接入你自己的服务</h2>
-      <p class="set-lead"><span id="setLead">填完点保存，立刻生效。</span><br><code id="setPaths"></code></p>
+          <aside class="side-col">
+            <section class="panel" id="cnkiPanel">
+              <div class="panel-head">
+                <div>
+                  <h3 id="cnkiTitle">从知网取文献</h3>
+                  <p class="sub" id="gateText">你在知网里自己登录、检索、勾选；程序只读取打勾的那几篇</p>
+                </div>
+              </div>
+              <div class="gate">
+                <div class="steps">
+                  <div class="step" id="stepOpen">
+                    <span class="step-no">01</span>
+                    <div>
+                      <div class="step-title" id="stepOpenTitle">打开知网</div>
+                      <div class="step-sub" id="stepOpenSub">在本机浏览器新标签页打开，不动你正在看的页面</div>
+                    </div>
+                    <button class="btn ghost sm" id="btnOpenCnki" type="button">打开</button>
+                  </div>
+                  <div class="step" id="stepCollect">
+                    <span class="step-no">02</span>
+                    <div>
+                      <div class="step-title">读取勾选</div>
+                      <div class="step-sub">只读你打勾的那几篇，不自动检索；已入库的会标出并跳过</div>
+                    </div>
+                    <button class="btn sm" id="btnCollect" type="button">读取</button>
+                  </div>
+                </div>
+              </div>
+              <div class="collected" id="collected" hidden>
+                <div class="collected-head">
+                  <span>已读取</span>
+                  <em id="collectedCount">0 篇</em>
+                </div>
+                <div class="cnki-list" id="cnkiList"></div>
+                <button class="btn primary block" id="btnPick" type="button">下载勾选 <span class="arrow">→</span></button>
+                <p class="note" id="pickNote">下载时复用那个知网标签页逐篇打开详情页点「PDF 下载」。被挡住的会写明原因并继续下一篇。</p>
+              </div>
+            </section>
 
-      <h3 class="set-h3">文献库</h3>
-      <div class="set-grid">
-        <label class="set-field"><span>文献库目录</span><input class="input mono" id="setRoot" placeholder="/Users/你/Documents/Folio" spellcheck="false"></label>
-        <label class="set-field"><span>主题名</span><input class="input" id="setTopic" placeholder="神经美学"></label>
-      </div>
+            <section class="panel" id="logPanel">
+              <div class="log-head">
+                <h3>运行日志</h3>
+                <span class="tag" id="logTag"><i></i><span id="logState">待命</span></span>
+                <button class="btn ghost xs log-toggle" id="btnLogToggle" type="button" aria-expanded="true">收起</button>
+              </div>
+              <div class="log" id="log" aria-live="polite"></div>
+            </section>
+          </aside>
+        </div>
+      </section>
 
-      <h3 class="set-h3">模型</h3>
-      <div class="set-grid">
-        <label class="set-field"><span>接口地址</span><input class="input mono" id="setBaseUrl" placeholder="https://api.deepseek.com" spellcheck="false"></label>
-        <label class="set-field"><span>模型名</span><input class="input mono" id="setModel" placeholder="deepseek-chat" spellcheck="false"></label>
-      </div>
-      <label class="set-field">
-        <span>API Key <em class="set-hint" id="setApiKeyHint">未填</em></span>
-        <input class="input mono" id="setApiKey" type="password" placeholder="粘贴你的 key" autocomplete="off" spellcheck="false">
-      </label>
-      <p class="set-note">用本机 Ollama 就把地址填 <code>http://127.0.0.1:11434/v1</code>，key 留空。任何 OpenAI 兼容服务都可以。</p>
+      <!-- ============ 阅读 ============ -->
+      <section class="view" data-view="reader">
+        <button class="crumb" id="rcBack" type="button">← 返回工作台</button>
+        <div id="readerEmpty" class="empty" hidden>
+          <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M14 12h24l12 12v28H14Z"/><path d="M38 12v12h12"/><path d="M22 34h20M22 42h14"/></svg>
+          <b>还没有选中的文献</b>
+          <span>回工作台点清单里的任意一行：摘要、证据核对、原文、译文与个人笔记都在这里。</span>
+          <button class="btn sm" type="button" data-goto="dashboard">去工作台</button>
+        </div>
+        <div class="reader-grid" id="readerMain" hidden>
+          <div class="reader-card">
+            <div class="reader-head">
+              <span class="kicker" id="rcKicker">阅读 · 摘要</span>
+              <h1 id="rcTitle">—</h1>
+              <div class="reader-meta" id="rcMeta"></div>
+            </div>
+            <div class="reader-tabs" id="rcTabs">
+              <button type="button" data-tab="summary" class="on">摘要与证据</button>
+              <button type="button" data-tab="orig">原文 Markdown</button>
+              <button type="button" data-tab="zh">中文译文</button>
+              <button type="button" data-tab="pdf">PDF</button>
+            </div>
+            <div class="reader-body" id="rcBody"></div>
+          </div>
+          <aside class="reader-side">
+            <section class="panel">
+              <div class="panel-head"><div><h3>五段状态</h3></div></div>
+              <div class="stage-mini" id="rcStages"></div>
+              <div class="hero-actions" style="margin-top:14px;gap:8px" id="rcActions"></div>
+            </section>
+            <section class="panel">
+              <div class="panel-head"><div><h3>归档信息</h3></div></div>
+              <div class="info-list" id="rcInfo"></div>
+            </section>
+          </aside>
+        </div>
+      </section>
 
-      <h3 class="set-h3">Zotero <span class="opt">可选</span></h3>
-      <label class="set-check"><input type="checkbox" id="setZoteroOn"><span>归档时创建条目并上传 PDF</span></label>
-      <div class="set-grid">
-        <label class="set-field"><span>User ID</span><input class="input mono" id="setZoteroUser" placeholder="数字 ID" spellcheck="false"></label>
-        <label class="set-field"><span>API Key <em class="set-hint" id="setZoteroKeyHint">未填</em></span><input class="input mono" id="setZoteroKey" type="password" placeholder="粘贴 Zotero key" autocomplete="off" spellcheck="false"></label>
-      </div>
-      <p class="set-note">在 <code>zotero.org/settings/keys</code> 新建，勾上允许读、写、文件。User ID 就在同一页。</p>
+      <!-- ============ 对比 ============ -->
+      <section class="view" data-view="compare">
+        <div class="view-head">
+          <div>
+            <h2>多篇横向对比</h2>
+            <p class="sub">选 2 篇及以上已生成摘要的文献：先看结构化矩阵，再让模型分析共同观点、观点冲突与潜在研究空白（推断会标注）。</p>
+          </div>
+        </div>
+        <div id="cmpEmpty" class="empty" hidden>
+          <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="10" y="12" width="18" height="40" rx="3"/><rect x="36" y="12" width="18" height="40" rx="3"/><path d="M15 22h8M15 30h8M41 22h8M41 30h8"/></svg>
+          <b>还没有可以对比的文献</b>
+          <span>先在工作台生成至少 2 篇摘要，再回来勾选对比。</span>
+          <button class="btn sm" type="button" data-goto="dashboard">去工作台</button>
+        </div>
+        <div id="cmpMain" hidden>
+          <div class="compare-head">
+            <span class="lib-count" id="cmpSelectedCount">已选 0 篇</span>
+            <button class="btn primary sm" id="cmpRun" type="button">开始对比分析</button>
+            <button class="btn ghost sm" id="cmpClear" type="button">清空选择</button>
+            <span class="spacer" style="flex:1"></span>
+            <button class="btn ghost sm" id="cmpExportMd" type="button" disabled>导出 Markdown</button>
+            <button class="btn ghost sm" id="cmpExportCsv" type="button" disabled>导出 CSV</button>
+          </div>
+          <div class="cmp-picks" id="cmpPicks" aria-label="选择要对比的文献"></div>
+          <div class="cmp-notice" id="cmpNotice" hidden></div>
+          <div id="cmpMatrix"></div>
+          <div class="analysis-grid" id="cmpAnalysis"></div>
+        </div>
+      </section>
 
-      <h3 class="set-h3">Obsidian <span class="opt">可选</span></h3>
-      <label class="set-check"><input type="checkbox" id="setObsidianOn"><span>把摘要写成 Obsidian 笔记</span></label>
-      <div class="set-grid">
-        <label class="set-field"><span>Vault 路径</span><input class="input mono" id="setVault" placeholder="/Users/你/Documents/Obsidian" spellcheck="false"></label>
-        <label class="set-field"><span>放在 vault 里的哪个目录</span><input class="input" id="setObsRoot" placeholder="Academic-Inbox"></label>
-      </div>
+      <!-- ============ 设置 ============ -->
+      <section class="view" data-view="settings">
+        <div class="view-head">
+          <div>
+            <h2>设置</h2>
+            <p class="sub" id="setSub">接入你自己的模型、文献库、Zotero 与 Obsidian；保存后立刻生效，密钥不会回传到页面。</p>
+          </div>
+        </div>
+        <div class="set-wrap">
+          <div class="set-card">
+            <h3 class="set-h3">文献库</h3>
+            <div class="set-grid">
+              <label class="set-field"><span>文献库目录</span><input class="input mono" id="setRoot" spellcheck="false" autocomplete="off"></label>
+              <label class="set-field"><span>主题名</span><input class="input" id="setTopic"></label>
+            </div>
 
-      <h3 class="set-h3">其它</h3>
-      <label class="set-check"><input type="checkbox" id="setTranslateOn"><span>同时生成全文中文对照（费 token，默认关）</span></label>
-    </div>
-    <div class="set-foot">
-      <span class="set-status" id="setStatus"></span>
-      <div class="set-foot-btns">
-        <button class="btn ghost sm" id="setDetect" type="button">保存并体检</button>
-        <button class="btn primary sm" id="setSave" type="button">保存</button>
-      </div>
-    </div>
+            <h3 class="set-h3">模型 <span class="opt">摘要 / 翻译 / 对比需要</span></h3>
+            <div class="set-grid">
+              <label class="set-field"><span>接口地址</span><input class="input mono" id="setBaseUrl" spellcheck="false" autocomplete="off"></label>
+              <label class="set-field"><span>模型名</span><input class="input mono" id="setModel" spellcheck="false" autocomplete="off"></label>
+            </div>
+            <label class="set-field">
+              <span>API Key <em id="setApiKeyHint">未配置</em></span>
+              <input class="input mono" id="setApiKey" type="password" placeholder="留空表示不修改" autocomplete="off">
+            </label>
+            <div class="set-actions">
+              <button class="btn ghost sm" id="setTestModel" type="button">测试模型连接</button>
+              <span class="test-result" id="setTestResult" role="status"></span>
+            </div>
+            <p class="set-note">用本机 Ollama 就把地址填 <code>http://127.0.0.1:11434/v1</code>，key 留空。任何 OpenAI 兼容服务都可以。</p>
+
+            <h3 class="set-h3">摘要模板 <span class="opt">学科差异化</span></h3>
+            <div class="set-grid">
+              <label class="set-field"><span>默认模板（新摘要使用；切换旧文献需单独重新生成）</span>
+                <select class="field-select" id="setTemplate">
+                  <option value="general">通用（结论 / 问题 / 方法 / 结论 / 局限）</option>
+                  <option value="humanities">人文社科（加：理论框架 / 史料对象 / 学术争议 / 论证脉络）</option>
+                  <option value="stem">理工科（加：研究目标 / 实验设计 / 数据来源 / 关键结果 / 创新点）</option>
+                </select>
+              </label>
+            </div>
+
+            <h3 class="set-h3">Zotero <span class="opt">可选</span></h3>
+            <label class="set-check"><input type="checkbox" id="setZoteroOn"><span>归档时创建条目并上传 PDF</span></label>
+            <div class="set-grid">
+              <label class="set-field"><span>User ID</span><input class="input mono" id="setZoteroUser" spellcheck="false" autocomplete="off"></label>
+              <label class="set-field"><span>API Key <em id="setZoteroKeyHint">未配置</em></span><input class="input mono" id="setZoteroKey" type="password" placeholder="留空表示不修改" autocomplete="off"></label>
+            </div>
+            <p class="set-note">在 <code>zotero.org/settings/keys</code> 新建，勾上允许读、写、文件。User ID 就在同一页。</p>
+
+            <h3 class="set-h3">Obsidian <span class="opt">可选</span></h3>
+            <label class="set-check"><input type="checkbox" id="setObsidianOn"><span>把摘要写成 Obsidian 笔记</span></label>
+            <div class="set-grid">
+              <label class="set-field"><span>Vault 路径</span><input class="input mono" id="setVault" spellcheck="false" autocomplete="off"></label>
+              <label class="set-field"><span>放在 vault 里的哪个目录</span><input class="input" id="setObsRoot"></label>
+            </div>
+
+            <h3 class="set-h3">翻译 <span class="opt">默认关，省 token</span></h3>
+            <label class="set-check"><input type="checkbox" id="setTranslateOn"><span>生成全文中文对照（英译中）</span></label>
+            <label class="set-check"><input type="checkbox" id="setTranslateBackfill"><span>同时补译库里已有的旧文献（不勾选＝只译新文献；关闭翻译时旧文献不会显示为待翻译）</span></label>
+
+            <div class="set-foot">
+              <span class="note" style="margin:0" id="setStatus">修改后点「保存并体检」。</span>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn ghost sm" id="setDetect" type="button">重新体检</button>
+                <button class="btn primary sm" id="setSave" type="button">保存并体检</button>
+              </div>
+            </div>
+          </div>
+          <aside class="set-side">
+            <section class="panel">
+              <div class="panel-head"><div><h3>环境体检</h3><p class="sub">真实探测：可用 / 不可用 / 未配置 / 已关闭，附检测时间与下一步</p></div></div>
+              <div class="health-list" id="setHealth"></div>
+            </section>
+            <section class="panel">
+              <div class="panel-head"><div><h3>数据边界</h3><p class="sub">什么留在本机、什么会发出去</p></div></div>
+              <div class="boundary-list" id="setBoundary"></div>
+              <div class="set-actions">
+                <button class="btn ghost sm" id="btnExportAll" type="button">导出全部 Markdown</button>
+                <button class="btn ghost sm" id="btnExportRis" type="button">导出全部 RIS</button>
+                <button class="btn ghost sm" id="btnExportBibtex" type="button">导出全部 BibTeX</button>
+                <button class="btn ghost sm danger" id="btnClearData" type="button">清理本地生成数据</button>
+              </div>
+              <p class="set-note">清理只删除本地生成的 Markdown、摘要、译文、笔记层与清单状态；PDF 与 Obsidian / Zotero 里已有的内容不动，需二次确认。</p>
+            </section>
+            <section class="panel">
+              <div class="panel-head"><div><h3>命名与归档规则</h3></div></div>
+              <div class="info-list">
+                <div><span class="k">文件名</span><span class="v">题名_第一作者（截 80 字，非法字符换 -）</span></div>
+                <div><span class="k">Obsidian</span><span class="v mono">{root}/{主题}/{分类}/题名_第一作者.md</span></div>
+                <div><span class="k">Zotero</span><span class="v">{主题}/{分类}；多作者拆开；标签=主题+分类；slug 写 extra</span></div>
+              </div>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ============ 使用指南 ============ -->
+      <section class="view" data-view="guide">
+        <div class="view-head">
+          <div>
+            <h2>使用指南</h2>
+            <p class="sub">从「是什么」到「卡住怎么办」，七页看完就会用。← → 翻页，Esc 回工作台。</p>
+          </div>
+        </div>
+        <div class="guide-page">
+          <aside class="guide-nav-card">
+            <span class="kicker">使用指南</span>
+            <ol class="guide-nav" id="guideSteps"></ol>
+            <p class="guide-kbd">← → 翻页 · Esc 回工作台</p>
+          </aside>
+          <div class="guide-card">
+            <div class="guide-body" id="guideBody"></div>
+            <div class="guide-foot">
+              <button class="btn ghost sm" type="button" data-goto="dashboard">回到工作台</button>
+              <div class="right">
+                <button class="btn ghost sm" id="guidePrev" type="button">上一步</button>
+                <button class="btn primary sm" id="guideNext" type="button">下一步</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
   </div>
-</div>
 
-<div class="toasts" id="toasts" aria-live="polite"></div>
+  <nav class="bottom-nav" id="bottomNav" aria-label="移动端导航">
+    <button type="button" data-view="dashboard" class="on">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
+      <span>工作台</span>
+    </button>
+    <button type="button" data-view="reader">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 5.5c2.5-.8 5-.8 8 .5 3-1.3 5.5-1.3 8-.5V19c-2.5-.8-5-.8-8 .5-3-1.3-5.5-1.3-8-.5Z"/><path d="M12 6v13.5"/></svg>
+      <span>阅读</span>
+    </button>
+    <button type="button" data-view="compare">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 6h7v12H4zM13 6h7v12h-7z"/><path d="M7 10h1M16 10h1M7 14h1M16 14h1"/></svg>
+      <span>对比</span>
+    </button>
+    <button type="button" data-view="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M18 6l-1.4 1.4M7.4 16.6 6 18"/></svg>
+      <span>设置</span>
+    </button>
+    <button type="button" data-view="guide">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v12.5H7.5A2.5 2.5 0 0 1 5 17Z"/><path d="M17 7h2v12.5h-2M8.5 8.5h5M8.5 12h5"/></svg>
+      <span>指南</span>
+    </button>
+  </nav>
+</div>
 
 <!-- 五步引导 -->
 <div class="modal" id="onboard" hidden>
-  <div class="backdrop" data-ob-close></div>
-  <div class="dialog ob-dialog" role="dialog" aria-modal="true" aria-labelledby="obHeading">
-    <button class="dialog-close" id="obClose" type="button" aria-label="关闭引导">×</button>
+  <div class="backdrop" data-close></div>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="obHeading">
+    <button class="dialog-close" type="button" data-close aria-label="关闭引导">×</button>
     <div class="ob-head">
-      <span class="kicker">第一次使用</span>
-      <h2 id="obHeading">五步跑通第一篇文献</h2>
-      <p class="ob-lead">每一项会自己打勾：你照着做，程序记账。做不完可以关掉，右上角「使用指南」随时还能看。</p>
+      <span class="kicker" id="obKicker">第一次使用</span>
+      <h2 id="obHeading">从一篇论文到一份可核对的阅读笔记</h2>
+      <p class="ob-lead" id="obLead">每一项按真实状态自己打勾：你照着做，程序记账。做不完可以关掉，左侧「五步清单」随时还能看。</p>
       <div class="ob-progress">
-        <span class="ob-count" id="obProgress">0 / 5</span>
+        <span class="ob-count" id="obCount">0 / 5</span>
         <span class="ob-track"><i id="obFill"></i></span>
       </div>
     </div>
     <ol class="ob-list" id="obList"></ol>
     <div class="ob-foot">
-      <button class="btn ghost sm" id="obLater" type="button">稍后再说</button>
-      <button class="btn primary sm" id="obStart" type="button">开始第一步</button>
+      <button class="btn ghost sm" type="button" data-close>稍后再说</button>
+      <button class="btn primary sm" id="obFinish" type="button">关闭</button>
     </div>
   </div>
 </div>
 
-<!-- 使用指南 -->
-<div class="modal" id="guide" hidden>
-  <div class="backdrop" data-close></div>
-  <div class="dialog guide-dialog" role="dialog" aria-modal="true" aria-labelledby="guideHeading">
-    <button class="dialog-close" id="guideClose" type="button" aria-label="关闭指南">×</button>
-    <div class="guide">
-      <aside class="guide-nav">
-        <span class="kicker" id="guideHeading">使用指南</span>
-        <ol id="guideSteps"></ol>
-        <p class="guide-kbd">← → 翻页 · Esc 关闭</p>
-      </aside>
-      <div class="guide-body" id="guideBody"></div>
+<!-- 通用模态（确认 / 原文核对 / 重复合并） -->
+<div class="modal" id="modal" hidden>
+  <div class="backdrop" data-modal-close></div>
+  <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <button class="dialog-close" type="button" data-modal-close aria-label="关闭">×</button>
+    <div class="ob-head" style="padding-bottom:6px">
+      <h2 id="modalTitle" style="font-family:var(--serif);font-size:20px">—</h2>
     </div>
-    <div class="guide-foot">
-      <button class="btn ghost sm" id="guideSkip" type="button">关闭</button>
-      <div class="guide-foot-right">
-        <button class="btn ghost sm" id="guidePrev" type="button">上一步</button>
-        <button class="btn primary sm" id="guideNext" type="button">下一步</button>
-      </div>
-    </div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-foot" id="modalFoot"></div>
   </div>
 </div>
 
-<noscript><p style="padding:24px">界面需要 JavaScript。也可以用命令行：<code>uv run folio run</code>。</p></noscript>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="demo.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
