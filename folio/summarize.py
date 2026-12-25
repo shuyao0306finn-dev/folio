@@ -182,7 +182,18 @@ def summarize(cfg: Config, state: State, slugs: list[str] | None = None, force: 
         if lang == "orig" and cfg.md_path(slug, paper, "zh").exists():
             log("   译文比原文短太多，像是上次没译完，这次直接用原文摘要")
         try:
-            data = _summarize_text(llm, cfg, source.read_text(encoding="utf-8"))
+            text = source.read_text(encoding="utf-8")
+            data = None
+            for attempt in (1, 2):
+                try:
+                    data = _summarize_text(llm, cfg, text)
+                    break
+                except (LLMError, ValueError) as exc:
+                    # 模型偶尔会吐出被截断的 JSON，重试一次再放弃
+                    if attempt == 1:
+                        log(f"   摘要返回不完整（{reason(exc)}），重试一次")
+                        continue
+                    raise
             write_json(cfg.meta_dir / f"{slug}.json", data)
             out = cfg.md_path(slug, paper, "summary", fresh=True)
             out.write_text(render(cfg, paper, data), encoding="utf-8")

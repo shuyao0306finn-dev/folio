@@ -134,6 +134,7 @@ def archive(cfg: Config, state: State, slugs: list[str] | None = None, force: bo
         state.mark(slug, "archive", ok=True, note=str(note) if note else None, zotero_key=key)
         if note:
             state.upsert(slug, note_path=str(note))
+            state.save()
         stats["ok"] += 1
         if note:
             log(f"   笔记 → {note}")
