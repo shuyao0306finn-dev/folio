@@ -1,6 +1,6 @@
 [project]
 name = "folio"
-version = "0.3.3"
+version = "0.3.4"
 description = "文献全流程：知网下载 → Markdown → 中文 → 摘要 → Zotero/Obsidian"
 requires-python = ">=3.12"
 dependencies = [

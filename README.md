@@ -4,7 +4,7 @@
 
 在自己的电脑上读论文、核对引文、对比研究结论。Folio 把本地 PDF、知网勾选、Markdown、Zotero 和 Obsidian 串在一个工作台里。
 
-**[下载 macOS 应用 · Apple 芯片](https://github.com/shuyao0306finn-dev/folio/releases/latest/download/Folio-v0.3.3-macOS-arm64.zip)**　·　[版本与校验值](https://github.com/shuyao0306finn-dev/folio/releases/tag/v0.3.3)　·　[浏览器教学示例](https://37rvkszrn32cqovl2r5.traesite.cn/)
+**[下载 macOS 应用 · Apple 芯片](https://github.com/shuyao0306finn-dev/folio/releases/latest/download/Folio-v0.3.4-macOS-arm64.zip)**　·　[版本与校验值](https://github.com/shuyao0306finn-dev/folio/releases/tag/v0.3.4)　·　[浏览器教学示例](https://37rvkszrn32cqovl2r5.traesite.cn/)
 
 ## 第一次使用
 

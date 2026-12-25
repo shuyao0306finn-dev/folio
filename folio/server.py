@@ -33,7 +33,7 @@ from .summarize import TEMPLATES, summarize as summarize_stage
 from .translate import translate as translate_stage
 from .util import read_json, reason, split_pages
 
-VERSION = "0.3.3"
+VERSION = "0.3.4"
 WEB_DIR = paths.bundle_root() / "folio" / "web"
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",

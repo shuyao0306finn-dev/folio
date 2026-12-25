@@ -442,7 +442,7 @@ const demo = (() => {
 
   function state() {
     return {
-      app_mode: 'demo', version: '0.3.3-demo', topic: settings.topic, root: settings.root,
+      app_mode: 'demo', version: '0.3.4-demo', topic: settings.topic, root: settings.root,
       vault: settings.vault, zotero: settings.zoteroOn, obsidian: settings.obsidianOn, key_ok: false,
       config_path: '(示例模式不写配置文件)', env_path: '(示例模式)',
       translate_enabled: settings.translateOn, translate_backfill: settings.translateBackfill,

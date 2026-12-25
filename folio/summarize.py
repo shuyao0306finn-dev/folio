@@ -94,6 +94,24 @@ def _validate(data) -> dict:
     return data
 
 
+def _single_page_scope(text: str, title: str) -> str:
+    """单页刊物可能与上篇文章共页。只在有明确的独立题名行时切分模型输入。"""
+    pages = split_pages(text)
+    norm = lambda line: re.sub(r"\s+", "", line).casefold()
+    key = norm(title or "")
+    if len(pages) != 1 or len(key) < 8:
+        return text
+    number, body = pages[0]
+    lines = body.splitlines(keepends=True)
+    hits = [i for i, line in enumerate(lines) if norm(line.lstrip("# ")) == key]
+    if len(hits) != 1 or len(norm("".join(lines[:hits[0]]))) < 150:
+        return text
+    if len(norm("".join(lines[hits[0]+1:]))) < 45:
+        raise ValueError("同页题名后的正文过短，请核对 PDF 是否完整")
+    header = f"<!-- 第 {number} 页 -->\n\n" if number else ""
+    return header + "".join(lines[hits[0]:])
+
+
 def _summarize_text(llm: DeepSeek, cfg: Config, text: str, template: str = "general") -> dict:
     system = cfg.prompt("summarize") + TEMPLATES.get(template, TEMPLATES["general"])["extra"]
     limit = int(cfg.get("deepseek.summary_chars", 55000))
@@ -102,7 +120,7 @@ def _summarize_text(llm: DeepSeek, cfg: Config, text: str, template: str = "gene
             [{"role": "system", "content": system}, {"role": "user", "content": text}],
             json_mode=True,
             temperature=0.1,
-            max_tokens=4000,
+            max_tokens=6500,
         )
         return parse_json_reply(reply)
 
@@ -122,7 +140,7 @@ def _summarize_text(llm: DeepSeek, cfg: Config, text: str, template: str = "gene
         ],
         json_mode=True,
         temperature=0.1,
-        max_tokens=4000,
+        max_tokens=6500,
     )
     return parse_json_reply(reply)
 
@@ -304,6 +322,14 @@ def summarize(
             log("   译文比原文短太多，像是上次没译完，这次直接用原文摘要")
         try:
             text = source.read_text(encoding="utf-8")
+            raw_md = cfg.md_path(slug, paper, "md")
+            original = raw_md.read_text(encoding="utf-8") if raw_md.exists() else text
+            scoped = _single_page_scope(original, paper.get("title") or "")
+            isolated = scoped != original
+            if isolated:
+                text, lang = scoped, "orig"
+                log("   检测到单页合刊，按题名截取正文，保留完整 PDF 供核对")
+                text = "仅根据以下题名后的片段提取事实。片段可能不完整，未提到的字段留空，不续写。\n" + text
             data = None
             for attempt in (1, 2):
                 try:
@@ -314,8 +340,10 @@ def summarize(
                         log(f"   摘要返回不完整（{reason(exc)}），重试一次")
                         continue
                     raise
-            raw_md = cfg.md_path(slug, paper, "md")
-            evidence = verify_quotes(raw_md.read_text(encoding="utf-8") if raw_md.exists() else text, data.get("quotes"))
+            if isolated:
+                data["confidence"] = "low"
+                data["confidence_reason"] = "单页合刊，仅依据题名后的片段，可能缺页，请查阅原文。"
+            evidence = verify_quotes(scoped, data.get("quotes"))
             data["evidence"] = evidence
             data["template"] = tpl
             data["generated_at"] = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
