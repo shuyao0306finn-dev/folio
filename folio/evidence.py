@@ -155,6 +155,11 @@ def _char_diff(quote: str, sentence: str) -> dict:
     return {"ops": ops, "sentence_extra": "".join(sentence_extra), "quote_extra": "".join(quote_extra)}
 
 
+def contains_quote(text: str, quote: str) -> bool:
+    needle = _norm(quote)
+    return bool(needle) and _find_exact(_norm(text), needle) >= 0
+
+
 def locate(md_text: str, quote: str, claimed_page: int | None = None, threshold: float = 0.82) -> dict:
     """在带页码标记的 Markdown 里定位一条引文。
 

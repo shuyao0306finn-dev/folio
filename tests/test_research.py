@@ -164,3 +164,83 @@ class ResearchTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 settings.apply(self.cfg, {"base_url": "https://example.invalid/v1"})
             self.assertEqual(self.cfg.path.read_text(), "")
+
+    def test_local_search_never_calls_model_or_returns_unselected_notes(self):
+        for key in self.keys:
+            path = self.cfg.md_path(key, self.state.papers[key])
+            path.write_text("<!-- 第 9 页 -->\n青少年认知迁移的实验设计" if key == "first" else "课堂观察",
+                            encoding="utf-8")
+        notes.save_user(self.cfg, "second", summary_edit="青少年认知迁移")
+        result = self.api("search", question="认知迁移")
+        self.assertEqual(result["scanned"], 2)
+        self.assertEqual(result["matched"], 1)
+        self.assertEqual(result["items"][0]["slug"], "first")
+        self.assertEqual(result["items"][0]["page"], 9)
+        self.assertIn("认知迁移", result["items"][0]["snippet"])
+        self.assertEqual(self.api("search", question="海洋塑料")["items"], [])
+        self.assertFalse(self.post.called)
+
+    def test_distant_relevant_passage_in_20_papers(self):
+        slugs = [f"doc{i}" for i in range(20)]
+        for key in slugs:
+            add_paper(self.cfg, self.state, key, title=key)
+            self.cfg.md_path(key, self.state.papers[key]).write_text(
+                "<!-- 第 1 页 -->\n" + "开篇" * 3000 + "\n<!-- 第 40 页 -->\n" +
+                "图像识别误差" + "介绍" * 800, encoding="utf-8")
+        rec = self.api("ask", slugs=slugs, question="图像识别误差")
+        turn = rec["body"]["turns"][0]
+        self.assertTrue(turn["partial"])
+        self.assertLessEqual(sum(p["chars"] for p in turn["coverage"]), 36000)
+        self.assertEqual(len(turn["coverage"]), 20)
+        self.assertTrue(all(40 in p["pages"] for p in turn["coverage"]))
+        self.assertEqual(str(self.post.call_args).count("图像识别误差"), 21)
+
+    def test_redistribute_budget(self):
+        from folio.retrieval import budgets
+        result = budgets({"a": "x"*100, "b": "x"*40000, "c": "x"*50000})
+        self.assertEqual(result, {"a":100, "b":17950, "c":17950})
+
+    def test_only_sent_evidence_retains_inline_reference(self):
+        self.cfg.md_path("first", self.state.papers["first"]).write_text(
+            "<!-- 第 3 页 -->\n" + "画面空间感知" * 8000 +
+            "\n<!-- 第 4 页 -->\n未发送的另一段证据" + "甲" * 1200, encoding="utf-8")
+        self.respond({"answer":"甲【1】乙【2】丙【3】丁【4】", "evidence":[
+            {"slug":"second", "quote":"不要引用未选内容"},
+            {"slug":"first", "quote":"画面空间感知", "page":85},
+            {"slug":"first", "quote":"未发送的另一段证据"}]})
+        rec = self.api("ask", slugs=["first"], question="画面空间感知")
+        turn = rec["body"]["turns"][0]
+        self.assertEqual(turn["answer"], "甲〔引用待核对〕乙【2】丙〔引用待核对〕丁〔引用待核对〕")
+        self.assertEqual(turn["evidence"][0]["page"],3)
+        self.assertEqual(turn["evidence"][0]["index"],2)
+        self.assertIsNone(turn["evidence"][1]["page"])
+        self.assertIn("【2】画面空间感知", self.api("export", id=rec["id"])["markdown"])
+
+    def test_empty_pages_are_skipped(self):
+        self.cfg.md_path("first", self.state.papers["first"]).write_text("<!-- 第 9 页 -->", encoding="utf-8")
+        self.assertEqual(self.api("search", question="作品评价")["skipped"], 1)
+        with self.assertRaises(ValueError):
+            self.api("ask", slugs=["first"], question="作品评价")
+        self.assertFalse(self.post.called)
+
+    def test_direct_quote_mismatch_and_ambiguity(self):
+        quote = "材料仅用于演示，未开展真人实验。"
+        refs = [dict(index=1, match_kind="exact", quote="本文没有招募读者。"),
+                dict(index=3, match_kind="exact", quote=quote)]
+        text = "作者写道“材料仅用于演示， 未开展真人实验”【1】。"
+        answer, changes = research.cited_answer(text, refs)
+        self.assertEqual(answer, text.replace("【1】", "【3】"))
+        self.assertEqual(changes, [dict(original=1, resolved=3)])
+        refs.append(dict(index=4, match_kind="exact", quote=quote))
+        self.assertIn("待核对",research.cited_answer(text, refs)[0])
+        self.assertIn("待核对",research.cited_answer(text.replace("未开展", "已开展"), refs)[0])
+
+    def test_chunk_edges_and_page_breaks(self):
+        text = "甲"*846 + "结果是百分之五" + "乙"*15
+        chunks, cut = research.excerpts(text, "结果", 1800)
+        self.assertFalse(cut)
+        self.assertEqual(chunks, [{"page": 0, "text": text}])
+        pieces, cut = research.excerpts("甲"*850+"乙"*850+"丙"*850, "丙丙", 1800)
+        self.assertTrue(cut)
+        self.assertEqual(len(pieces), 2)
+        self.assertFalse(research.evidence.contains_quote("结果为10%", "结果为10"))
