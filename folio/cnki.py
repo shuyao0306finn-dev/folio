@@ -316,6 +316,11 @@ def download_one(row: dict, cfg: Config, log=print) -> tuple[Path | None, str]:
         return None, "读不到详情页内容：" + str(exc).splitlines()[0][:60]
     if "安全验证" in page or "请完成验证" in page:
         return None, "遇到安全验证，需要在那个浏览器窗口手动过一次"
+    blocked = _blocked_reason(drv)
+    if blocked:
+        return None, blocked
+    if any(word in page for word in ("购买全文", "单篇付费阅读", "订阅后阅读", "付费下载全文")):
+        return None, "知网页面显示需要付费，已跳过"
     if "账户余额不足" in page:
         return None, "知网提示账户余额不足：要充值、开通会员或有机构权限"
     before = time.time()
@@ -337,6 +342,9 @@ def download_one(row: dict, cfg: Config, log=print) -> tuple[Path | None, str]:
         time.sleep(1.5)
     if found is None:
         return None, "点了下载但 25 秒内没出现文件（可能被浏览器拦下，或需要登录）"
+    with found.open("rb") as stream:
+        if stream.read(5) != b"%PDF-":
+            return None, "无效 PDF，原文件保留在浏览器下载目录"
     category = classify(row)
     folder = cfg.library_root / "pdf" / category
     folder.mkdir(parents=True, exist_ok=True)
@@ -387,8 +395,9 @@ def _pause(seconds: float, should_stop=None) -> bool:
 
 def download_rows(rows: list[dict], cfg: Config, state: State, interval: float = 10, log=print, progress=None, should_stop=None) -> int:
     """逐篇下载：单篇失败只记原因，绝不影响后面几篇；已入库的自动跳过，不重复登记。"""
-    from . import dedupe
+    from . import dedupe, downloads
 
+    completed = 0
     total = len(rows)
     downloaded = 0
     skipped = 0
@@ -399,6 +408,17 @@ def download_rows(rows: list[dict], cfg: Config, state: State, interval: float =
         if should_stop and should_stop():
             log("已取消：下载提前结束")
             break
+        source_id = row.get("href") or ""
+        if source_id:
+            prior = next((p for p in state.papers.values() if p.get("source_id") == source_id
+                          and p.get("pdf_path") and Path(p["pdf_path"]).is_file()), None)
+            if prior:
+                row.update(status=STATUS_SKIP, reason="已入库，跳过重复下载", file=prior["pdf_path"])
+                skipped += 1
+                completed += 1
+                downloads.record_cnki(cfg, row, log)
+                log(f"   跳过重复：{row.get('title','')}")
+                continue
         log(f"[{index}/{total}] 下载：{str(row.get('title', ''))[:40]}")
         try:
             path, reason = download_one(row, cfg, log)
@@ -420,6 +440,8 @@ def download_rows(rows: list[dict], cfg: Config, state: State, interval: float =
                 row["reason"] = f"已入库（{existing.get('title') or hit['slug']}），跳过重复下载"
                 row["file"] = str(existing.get("pdf_path") or "")
                 skipped += 1
+                completed += 1
+                downloads.record_cnki(cfg, row, log)
                 log(f"   跳过：已在清单里（{existing.get('title') or hit['slug']}）")
                 if index < total and not _pause(interval, should_stop):
                     log("已取消：下载提前结束")
@@ -461,11 +483,13 @@ def download_rows(rows: list[dict], cfg: Config, state: State, interval: float =
             row["file"] = ""
             failures[reason] = failures.get(reason, 0) + 1
             log(f"   失败：{reason}")
+        completed += 1
+        downloads.record_cnki(cfg, row, log)
         if index < total and not _pause(interval, should_stop):
             log("已取消：下载提前结束")
             break
     if progress:
-        progress(total, total, "")
+        progress(completed, total, "")
     state.save()
     if failures:
         detail = "；".join(f"{name} × {count}" for name, count in sorted(failures.items(), key=lambda kv: -kv[1]))

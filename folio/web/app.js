@@ -5,7 +5,7 @@
 
 /* ---------- 常量 ---------- */
 const STAGES = [
-  { key: 'download', num: '01', name: '下载', hint: '导入 PDF / 知网勾选 / RIS 题录' },
+  { key: 'download', num: '01', name: '下载', hint: 'PDF / 知网 / 学术 / WoS' },
   { key: 'convert', num: '02', name: '转 Markdown', hint: '版面还原 + 扫描件 OCR' },
   { key: 'translate', num: '03', name: '译中文', hint: '可选 · 默认跳过' },
   { key: 'summarize', num: '04', name: '摘要', hint: '模板化摘要 + 原文证据核对' },
@@ -20,7 +20,7 @@ const GUIDE = [
   {
     title: '是什么 · 面向谁',
     lead: '一句话：Folio 把「下论文 → 读论文 → 做笔记 → 归档」收进一个本机工具。',
-    html: `<p>Folio 是一个跑在你自己电脑上的学术文献工作台。你只管在知网（或自己的文件夹）里把论文选好，剩下的逐篇下载、转 Markdown、生成带证据核对的结构化摘要、写进 Obsidian、建 Zotero 条目并附上 PDF，都由它完成。</p>
+    html: `<p>Folio 是一个跑在你自己电脑上的学术文献工作台。你可以在知网、Google 学术、Web of Science 或自己的文件夹里选好论文，剩下的逐篇下载、转 Markdown、生成带证据核对的结构化摘要、写进 Obsidian、建 Zotero 条目并附上 PDF，都由它完成。</p>
       <h3>面向谁</h3>
       <ul class="guide-list">
         <li><b>课程论文 / 文献综述的本科生与研究生</b>：一次收十几篇，先看摘要与可引用观点，再决定精读哪几篇。</li>
@@ -71,14 +71,17 @@ const GUIDE = [
       <p>设置页底部可「导出全部 Markdown / RIS / BibTeX」或「清理本地生成数据」（需输入 DELETE；只删生成物，PDF 与 Obsidian / Zotero 里的内容不动）。</p>`,
   },
   {
-    title: '取文献：三种入口',
-    lead: '知网勾选、导入 PDF、导入 RIS / BibTeX 题录，可混用。',
+    title: '获取文献与下载记录',
+    lead: '在工作台选择来源，或直接导入本机文件。',
     html: `<h3>① 从知网取</h3>
       <ol class="guide-list">
-        <li>右侧「从知网取文献」点「打开」：在浏览器打开知网，你自己登录、检索、勾选。</li>
+        <li>右侧「获取文献 → 知网」点「打开」：在浏览器打开知网，你自己登录、检索、勾选。</li>
         <li>回到 Folio 点「读取」：只读你打勾的那几篇；已入库的会标出并默认不勾。</li>
         <li>点「下载勾选」：逐篇打开详情页下载 PDF，被挡住的写明原因并继续下一篇。</li>
       </ol>
+      <h3>Google 学术 / Web of Science</h3>
+      <p>选择来源并打开，在浏览器中自行检索。点击「读取当前页」，在 Folio 勾选需要的文章并确认下载。WoS 支持回读页面上可识别的勾选项。多标签页时请优先保留一个检索结果页。页面读取失败可导入导出的 BibTeX、RIS、WoS 全记录纯文本或制表符文件，也可每行粘贴一个 DOI 或公开 PDF 链接。每批最多 100 篇。</p>
+      <p>仅尝试公开全文，不传递登录凭据。找不到直链时，可能用题名与第一作者姓氏查询 Crossref、用 DOI 查询 OpenAlex。明确付费或登录要求会跳过。打开「下载记录」可筛选、重试临时故障或导出 CSV。下载后请核对题名与 PDF。</p>
       <h3>② 导入 PDF</h3>
       <p>点导入框或把文件拖进去：校验 PDF 头、大小上限 80 MB、重复检测（来源 / DOI / 文件指纹 / 题名+第一作者）；DOI 不同、文件不同、作者不同 / 作者子串 / 缺作者都不会被静默判重，允许并存并标「疑似重复，请核对」。同名同作者但还没有 PDF 的题录（如 RIS 导入的待补 PDF）会自动补上 PDF 并保留原 DOI、来源与笔记；有多条候选时让你选择关联哪一条。</p>
       <h3>③ 导入 RIS / BibTeX 题录</h3>
@@ -294,6 +297,7 @@ async function detectBackend() {
   const params = new URLSearchParams(location.search);
   const forceDemo = params.get('demo') === '1' || window.__FOLIO_FORCE_DEMO__ === true;
   if (!forceDemo && location.protocol !== 'file:') {
+    let backendError = '';
     try {
       const r = await fetch('/api/state', { cache: 'no-store' });
       if (r.ok) {
@@ -305,7 +309,11 @@ async function detectBackend() {
           return;
         }
       }
-    } catch (e) { /* 静态托管或未启动服务：回退示例模式 */ }
+      if (!r.ok) backendError = 'HTTP ' + r.status;
+    } catch (e) { backendError = e.message; }
+    if (backendError && ['localhost','127.0.0.1','[::1]'].includes(location.hostname)) {
+      throw new Error('本地文献库未能加载（' + backendError + '）。请确认 Folio 正在运行且文献库可读，再刷新重试。');
+    }
   }
   S.backend = demo;
   S.demo = true;
@@ -418,6 +426,7 @@ function startJobWatch() {
       stopJobWatch();
       S.lastLogs = (snap.lines || []).slice(-200);
       await refreshState();
+      if (!S.demo && S.downloadBatch) { S.downloadBatch = false; downloadFinished(snap); }
       if (snap.cancel_requested) toast('任务已取消，已完成的部分保留', 'warn');
       else if (snap.name) toast(`任务结束：${snap.name}`, 'ok');
       renderAll();
@@ -538,7 +547,7 @@ function heroModel() {
     return {
       kicker: '开始 · Start',
       title: '把第一篇文献放进来',
-      desc: '导入一篇 PDF，或从知网勾选下载。程序只在本机处理；摘要的引文会回原文核对，缺失字段不会编造。',
+      desc: '导入本机 PDF，或从知网、Google 学术、WoS 获取文献。文献库保存在本机，生成摘要时会把文本发给你配置的模型。',
       actions: [
         { label: '导入 PDF', kind: 'primary', act: 'import' },
         { label: S.demo ? '体验知网勾选（示例）' : '打开知网', kind: 'ghost', act: 'cnki-open' },
@@ -684,7 +693,7 @@ async function onStageClick(stage) {
   if (stage === 'download') {
     if (S.demo) { await doCnkiCollect(); return; }
     $('cnkiPanel').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    toast('在右侧「从知网取文献」打开知网勾选，或直接导入 PDF');
+    toast('在右侧「获取文献 → 知网」打开知网勾选，或直接导入 PDF');
     return;
   }
   if (stage === 'convert') {
@@ -1031,7 +1040,7 @@ async function doCnkiCollect() {
     const rows = (res && (res.rows || res.items || res.papers)) || (Array.isArray(res) ? res : []);
     if (!rows.length) { toast('没有读取到勾选条目：确认已在知网页勾选文献', 'warn'); return; }
     const existingTitles = new Set(papers().map((p) => p.title));
-    collectedRows = rows.map((r) => ({ ...r, duplicate: existingTitles.has(r.title) }));
+    collectedRows = rows.map((r) => ({ ...r, duplicate: r.href ? papers().some(p => p.source_id === r.href && hasDownload(p)) : existingTitles.has(r.title) }));
     renderCollected();
     toast(`已读取 ${collectedRows.length} 条勾选${S.demo ? '（示例数据）' : ''}`, 'ok');
   } catch (e) { toast('读取勾选失败：' + (e && e.message ? e.message : e), 'bad'); }
@@ -1937,7 +1946,7 @@ async function testModel() {
 
 async function clearLocalData() {
   const body = document.createElement('div');
-  body.innerHTML = `<p style="font-size:13px;line-height:1.75;color:var(--ink-2)">将删除本机生成的 Markdown、摘要、译文、个人笔记层与状态清单（<code>_work/</code> 与 state.json）。<b>PDF 文件、Obsidian 笔记与 Zotero 条目不会被删除。</b>操作不可撤销，建议先点「导出全部 Markdown」。</p>
+  body.innerHTML = `<p style="font-size:13px;line-height:1.75;color:var(--ink-2)">将删除本机生成的 Markdown、摘要、译文、个人笔记层、下载记录与状态清单（<code>_work/</code> 与 state.json）。<b>PDF 文件、Obsidian 笔记与 Zotero 条目不会被删除。</b>操作不可撤销，建议先点「导出全部 Markdown」。</p>
     <p style="font-size:12px;color:var(--muted);margin-top:8px">请输入 <code>DELETE</code> 确认：</p>`;
   const input = document.createElement('input');
   input.className = 'input mono confirm-input';
@@ -2317,7 +2326,13 @@ function toggleTheme() {
 /* ---------- 启动 ---------- */
 (async function init() {
   applyTheme();
-  await detectBackend();
+  try { await detectBackend(); }
+  catch (e) {
+    openModal({title:'本机服务连接失败', body:'<p class="src-help">' + esc(e.message) + '</p>',
+      foot:[{label:'重新连接',kind:'primary',onClick:()=>location.reload()}]});
+    return;
+  }
+  if (!S.demo) setupDownloads();
   setupModeUI();
   bindEvents();
   if (!S.demo) await refreshState();

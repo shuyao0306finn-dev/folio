@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import csv
 import io
 import json
 import os
@@ -23,7 +24,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import requests
 
-from . import cnki, compare, dedupe, imports, llm, notes, obsidian, paths, settings, stages
+from . import cnki, compare, dedupe, downloads, imports, llm, notes, obsidian, paths, settings, sources, stages
 from .archive import archive as archive_stage
 from .config import Config, load
 from .evidence import evidence_key
@@ -33,7 +34,7 @@ from .summarize import TEMPLATES, summarize as summarize_stage
 from .translate import translate as translate_stage
 from .util import read_json, reason, split_pages
 
-VERSION = "0.3.4"
+VERSION = "0.4.0"
 WEB_DIR = paths.bundle_root() / "folio" / "web"
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -496,6 +497,7 @@ def clear_local_data(cfg: Config) -> dict:
                     except OSError:
                         pass
         counts[name] = removed
+    downloads.journal(cfg).unlink(missing_ok=True)
     if cfg.state_path.exists():
         cfg.state_path.unlink(missing_ok=True)
         counts["state"] = 1
@@ -629,6 +631,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(state_payload(self.cfg_path))
             except Exception as exc:
                 return self._json({"error": str(exc)}, 500)
+        if path == "/api/downloads/history":
+            cfg, _ = _load(self.cfg_path)
+            return self._json({"items": downloads.history(cfg)})
         if path == "/api/job":
             return self._json(JOB.snapshot())
         if path == "/api/health":
@@ -742,6 +747,8 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             return self._json({"error": "请求体不是 JSON"}, 400)
 
+        if not isinstance(data, dict):
+            return self._json({"error": "请求应为 JSON 对象"}, 400)
         cfg_path = self.cfg_path
         force = bool(data.get("force"))
         slugs = [str(item) for item in (data.get("slugs") or []) if str(item).strip()] or None
@@ -753,6 +760,37 @@ class Handler(BaseHTTPRequestHandler):
 
             name = f"{label} · {len(slugs)} 篇" if slugs else label
             return self._json({"started": JOB.start(name, runner), "job_id": JOB.id})
+
+        if path.startswith("/api/downloads/"):
+            origin = self.headers.get("Origin")
+            if self.headers.get_content_type() != "application/json" or (
+                origin and origin != "http://" + self.headers.get("Host", "")
+            ):
+                return self._json({"error": "请从本机 Folio 界面操作"}, 403)
+            try:
+                cfg, state = _load(cfg_path)
+                site = data.get("site")
+                if not isinstance(site, str) or site not in sources.SITES:
+                    raise ValueError("请选择文献来源")
+                label, _, home = sources.SITES[site]
+                if JOB.running:
+                    return self._json({"error": "请等待当前任务完成"}, 409)
+                if path == "/api/downloads/open":
+                    cnki.open_home(cfg, home)
+                    return self._json({"ok": True})
+                if path == "/api/downloads/preview":
+                    rows = sources.parse(data["text"]) if "text" in data else sources.read_page(cfg, site)
+                    for row in rows:
+                        row["duplicate"] = downloads.existing(state, row)
+                    return self._json({"rows": rows})
+                if path == "/api/downloads/start":
+                    rows = sources.prepare(data.get("rows") or [])
+                    return stage_job(f"{label} · 下载 {len(rows)} 篇", lambda cfg, state:
+                        downloads.run(cfg, state, site, rows, JOB.log, JOB.progress, JOB.should_stop))
+            except (ValueError, csv.Error) as exc:
+                return self._json({"error": str(exc)}, 400)
+            except (cnki.CNKIError, OSError, RuntimeError):
+                return self._json({"error": "无法连接浏览器或文献库，请检查本机权限，或使用题录文件"}, 400)
 
         actions = {
             "/api/scan": lambda: stage_job("扫描 PDF", lambda cfg, state: stages.scan(cfg, state, log=JOB.log)),
@@ -812,6 +850,8 @@ class Handler(BaseHTTPRequestHandler):
             cfg, _state = _load(cfg_path)
             return self._json(test_model(cfg))
 
+        if path.startswith("/api/import/") and JOB.running:
+            return self._json({"error": "请等待当前任务结束后再导入，避免覆盖文献记录"}, 409)
         if path == "/api/import/pdf":
             cfg, state = _load(cfg_path)
             try:

@@ -281,3 +281,52 @@ table.matrix .col-paper { min-width: 150px; font-weight: 600; color: var(--ink);
 .ev-warn { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; line-height: 1.6; color: #8a4a12; background: #fdf3e3; border: 1px solid #f0d9b5; border-radius: 6px; padding: 6px 9px; margin: 6px 0; }
 .ev-warn b { font-weight: 600; }
 [data-theme="dark"] .ev-warn { color: #f3c58a; background: #3a2b17; border-color: #5a4323; }
+
+/* 文献来源与下载记录 */
+.src-head, .src-row, .src-filter, .src-all, .src-item { display:flex; align-items:center; gap:9px; }
+.src-head { justify-content:space-between; margin-bottom:12px; }
+.src-head h3 { font-size:14px; font-weight:600; }
+.src-tabs { display:grid; grid-template-columns: .85fr 1.6fr .8fr; gap:3px; padding:3px; background:var(--surface-2); border-radius:9px; margin-bottom:12px; }
+.src-tabs button { background:transparent; border:1px solid transparent; color:var(--muted); font-size:12px; font-weight:500; padding:7px 0; border-radius:7px; cursor:pointer; }
+.src-tabs button[aria-pressed=true] { color:var(--ink); border-color:var(--line); box-shadow:var(--shadow); background:var(--surface); font-weight:600; }
+.src-tabs button:hover { color:var(--accent); }
+.src-help { color:var(--ink-2); font-size:13px; line-height:1.7; margin:8px 0 14px; }
+.src-note { font-size:12px; line-height:1.6; color:var(--muted); margin:10px 0 4px; overflow-wrap:anywhere; }
+.src-row { margin-bottom:9px; }
+.src-row button { flex:1; }
+.src-filter { margin:12px 0; flex-wrap:wrap; }
+.src-filter input, .src-filter select, #dlText { padding:9px; background:var(--surface-2); border:1px solid var(--line); color:var(--ink); border-radius:8px; font-size:13px; min-width:0; }
+.src-filter input { flex:1; }
+#dlText { display:block; width:100%; margin-top:12px; resize:vertical; line-height:1.6; }
+#dlFile { max-width:100%; font-size:13px; }
+.src-all, .src-item { font-size:13px; color:var(--ink); line-height:1.5; padding:12px 0; }
+.src-item { border-top:1px solid var(--line); }
+.src-preview label { cursor:pointer; }
+.src-item span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.src-item b { display:block; font-weight:500; }
+.src-item small { display:block; color:var(--muted); font-size:12px; margin:2px 0; }
+.src-item .src-warn, #dlError { color:var(--amber); }
+.src-item input, .src-all input { accent-color:var(--accent); width:16px; height:16px; flex:none; }
+.src-item em { font-style:normal; }
+#modal .dialog { min-width:0; }
+@media(max-width:520px) {
+  #modal { padding:10px; grid-template-columns:minmax(0,1fr); }
+  .src-item { flex-wrap:wrap; }
+  .src-item span { flex-basis:65%; }
+  .src-filter input { width:100px; }
+}
+/* 保留统计数字的空间，让长标题和任务名称自然换行 */
+.hero { container-type:inline-size; }
+.hero h1, .hero-desc, .run-meta, .log-line { overflow-wrap:anywhere; }
+.hero h1, .hero-desc { max-width:calc(100% - 210px); }
+.hero h1 { font-size:clamp(26px,4.9cqw,38px); }
+.hero-num { font-size:clamp(44px,9cqw,68px); }
+.run-strip { flex-wrap:wrap; }
+.run-meta { min-width:0; flex:1 1 145px; }
+.log-tag:not(:empty) { margin-right:6px; }
+@container (max-width:570px) {
+  .hero-stamp { display:none; }
+  .hero h1, .hero-desc { max-width:100%; }
+}
+
+@media (max-width:1120px) { .hero h1, .hero-desc { max-width:100%; } }

@@ -163,6 +163,24 @@
 
           <aside class="side-col">
             <section class="panel" id="cnkiPanel">
+              <div id="sourcePicker" hidden>
+                <div class="src-head"><h3>获取文献</h3><button class="btn ghost xs" type="button" id="dlHistory">下载记录</button></div>
+                <div class="src-tabs" role="group" aria-label="文献来源">
+                  <button type="button" data-source="cnki" aria-pressed="true">知网</button>
+                  <button type="button" data-source="scholar" aria-pressed="false">Google 学术</button>
+                  <button type="button" data-source="wos" aria-pressed="false">WoS</button>
+                </div>
+              </div>
+              <div id="otherSource" hidden>
+                <p id="srcHelp" class="src-help"></p>
+                <div class="src-row">
+                  <button type="button" class="btn ghost sm" id="srcOpen">打开</button>
+                  <button type="button" class="btn primary sm" id="srcRead">读取当前页</button>
+                </div>
+                <button type="button" class="btn ghost sm block" id="srcPaste">导入题录或粘贴 DOI / 链接</button>
+                <p class="src-note" id="srcStatus" role="status">仅下载公开 PDF。需付费或登录会跳过并记录。</p>
+              </div>
+              <div id="originalSource">
               <div class="panel-head">
                 <div>
                   <h3 id="cnkiTitle">从知网取文献</h3>
@@ -197,6 +215,7 @@
                 <div class="cnki-list" id="cnkiList"></div>
                 <button class="btn primary block" id="btnPick" type="button">下载勾选 <span class="arrow">→</span></button>
                 <p class="note" id="pickNote">下载时复用那个知网标签页逐篇打开详情页点「PDF 下载」。被挡住的会写明原因并继续下一篇。</p>
+              </div>
               </div>
             </section>
 
@@ -468,6 +487,7 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script src="demo.js"></script>
+<script src="downloads.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

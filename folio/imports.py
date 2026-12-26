@@ -94,6 +94,7 @@ def import_pdf_bytes(
     log=print,
     attach_to: str | None = None,
     force_new: bool = False,
+    metadata: dict | None = None,
 ) -> dict:
     """把一份 PDF 字节流登记进文献库。校验格式 / 大小 / 查重 / 补件，返回入库结果。"""
     name = Path(filename or "paper.pdf").name
@@ -107,6 +108,8 @@ def import_pdf_bytes(
         raise ImportError_("不是有效的 PDF 文件（缺少 %PDF 头，可能已损坏）")
 
     title, author = _split_stem(Path(name).stem)
+    if metadata:
+        title, author = metadata["title"], metadata["author"]
     sha = hashlib.sha256(data).hexdigest()
 
     # 1) 同一附件重复上传：已有记录带相同指纹 / 已有 PDF 字节完全相同 → 不新增记录
@@ -133,7 +136,7 @@ def import_pdf_bytes(
         return _attach_pdf(cfg, state, attach_to, name, data, sha, log)
 
     # 3) 同名同作者、没有 PDF 的题录（如 RIS 待补 PDF）：补件而不是判重跳过
-    if not force_new:
+    if not force_new and not metadata:
         candidates = [
             slug
             for slug, paper in state.papers.items()
@@ -162,7 +165,7 @@ def import_pdf_bytes(
             }
 
     # 4) 常规查重（exact 只认强标识或题名+作者且无冲突）
-    hit = dedupe.check(state, title=title, author=author, sha256=sha)
+    hit = dedupe.check(state, title=title, author=author, sha256=sha, doi=(metadata or {}).get("doi", ""))
     if hit["kind"] == "exact":
         slug = hit["slug"]
         paper = state.papers[slug]
@@ -182,7 +185,9 @@ def import_pdf_bytes(
         category=cat,
         pdf_path=str(target),
         sha256=sha,
-        source=source,
+        source=(metadata.get("source") or metadata["database"]) if metadata else source,
+        **({k: metadata[k] for k in ("doi", "date", "url", "database")} if metadata else {}),
+        **({"source_type": source} if metadata else {}),
         imported_at=_now(),
     )
     if hit["kind"] == "possible":
@@ -261,6 +266,7 @@ def parse_ris(text: str) -> list[dict]:
                 "source": first("JO", "JF", "T2"),
                 "doi": first("DO"),
                 "url": first("UR"),
+                "pdf": first("L1"),
                 "database": first("DB"),
                 "abstract": first("AB", "N2"),
             }

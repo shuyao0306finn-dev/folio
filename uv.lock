@@ -171,15 +171,17 @@ wheels = [
 
 [[package]]
 name = "folio"
-version = "0.3.4"
+version = "0.4.0"
 source = { editable = "." }
 dependencies = [
+    { name = "certifi" },
     { name = "numpy" },
     { name = "pillow" },
     { name = "pypdfium2" },
     { name = "pyyaml" },
     { name = "rapidocr-onnxruntime" },
     { name = "requests" },
+    { name = "urllib3" },
     { name = "websocket-client" },
 ]
 
@@ -190,12 +192,14 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "certifi", specifier = ">=2024.2.2" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pillow", specifier = ">=11" },
     { name = "pypdfium2", specifier = ">=5.10" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "rapidocr-onnxruntime", specifier = "==1.4.4" },
     { name = "requests", specifier = ">=2.32" },
+    { name = "urllib3", specifier = ">=2.2" },
     { name = "websocket-client", specifier = ">=1.9.2" },
 ]
 

@@ -2,9 +2,9 @@
 
 # Folio · 对开本
 
-在自己的电脑上读论文、核对引文、对比研究结论。Folio 把本地 PDF、知网勾选、Markdown、Zotero 和 Obsidian 串在一个工作台里。
+在自己的电脑上读论文、核对引文、对比研究结论。Folio 把本地 PDF、知网、Google 学术、Web of Science、Markdown、Zotero 和 Obsidian 串在一个工作台里。
 
-**[下载 macOS 应用 · Apple 芯片](https://github.com/shuyao0306finn-dev/folio/releases/latest/download/Folio-v0.3.4-macOS-arm64.zip)**　·　[版本与校验值](https://github.com/shuyao0306finn-dev/folio/releases/tag/v0.3.4)　·　[浏览器教学示例](https://37rvkszrn32cqovl2r5.traesite.cn/)
+**[下载 macOS 应用 · Apple 芯片](https://github.com/shuyao0306finn-dev/folio/releases/latest/download/Folio-v0.4.0-macOS-arm64.zip)**　·　[版本与校验值](https://github.com/shuyao0306finn-dev/folio/releases/tag/v0.4.0)　·　[浏览器教学示例](https://37rvkszrn32cqovl2r5.traesite.cn/)
 
 ## 第一次使用
 
@@ -15,6 +15,16 @@
 5. 需要同步时，在设置中按需启用 Zotero 与 Obsidian。建议首次使用新主题，先归档一篇。检查目标文件和附件后再批量处理。
 
 ![工作台，截图已隐藏本机路径和实时日志](docs/screenshots/main.png)
+
+## 从 Google 学术和 Web of Science 获取全文
+
+在本地工作台的「获取文献」切换来源。无需模型密钥。可以在浏览器中选择文章，或直接在 Folio 导入题录。
+
+- **Google 学术**　点「打开学术」，自行搜索，保持结果页打开。回到 Folio 点「读取当前页」，在列表里勾选文章，再点「下载勾选」。另可在 Google 学术点「引用」导出 BibTeX。
+- **Web of Science（WoS）**　通过学校图书馆或官网登录。在检索结果页勾选文章，再到 Folio 选 WoS 并点「读取当前页」。核对预选数量、题名、作者及年份，最后确认下载。若页面分段加载，请滚动至所选条目再读取。校外代理改写域名、页面结构变化、浏览器未授权等情况可使用文件导入。
+- **题录与链接**　选来源后点「导入题录或粘贴 DOI / 链接」，支持 WoS 全记录纯文本及制表符文件、RIS、BibTeX、每行一条 DOI 或公开网址。每批最多 100 篇。原来的「导入 RIS / BibTeX 题录」仍只登记题录。
+- **下载记录**　按题名、来源或 DOI 搜索，筛选未下载、付费跳过、可重试等记录，可导出当前筛选结果的 CSV。明确需要付费、登录或验证即跳过，不会代购或自动处理验证。403 和未找到公开 PDF 分别记录。临时网络错误可手动重试。若有机构访问权限，可点「查看出处」核实授权，在原站自行获取后导入。
+- **本机数据与外部请求**　网页读取只处理用户触发时已加载的结果，不自动搜索或翻页。Google 学术和 WoS 的公开全文请求不携带登录 Cookie。优先使用可见 PDF 链接，必要时向 Crossref 查询题名和第一作者姓氏、向 OpenAlex 查询 DOI，再向公开站点取 PDF。服务可能限流，PDF 版本可能与正式发表版本有差异，请复核首页。历史记录保存在当前文献库的 `_work/downloads.jsonl`，清理本地生成数据时也会清理这份记录。
 
 ## 运行范围
 
