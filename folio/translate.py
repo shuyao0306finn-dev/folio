@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import yaml
 
+from . import history
 from .config import Config
 from .llm import DeepSeek, LLMError
 from .state import State
@@ -131,6 +132,7 @@ def translate(cfg: Config, state: State, slugs: list[str] | None = None, force: 
         return stats
 
     llm = DeepSeek.from_config(cfg)
+    llm.task = "全文翻译"
     system = cfg.prompt("translate")
     limit = int(cfg.get("deepseek.chunk_chars", 3000))
     workers = max(1, int(cfg.get("deepseek.concurrency", 2)))
@@ -152,6 +154,7 @@ def translate(cfg: Config, state: State, slugs: list[str] | None = None, force: 
             break
         if paper is None:
             continue
+        llm.subject = (state.papers.get(slug) or {}).get("title") or slug
         if state.done(slug, "translate") and not force:
             stats["skipped"] += 1
             continue
@@ -198,7 +201,11 @@ def translate(cfg: Config, state: State, slugs: list[str] | None = None, force: 
                 futures = [pool.submit(_chunk, llm, system, chunk, _applicable(terms, chunk)) for chunk in chunks]
                 translated = [future.result() for future in futures]
             target = cfg.md_path(slug, paper, "zh", fresh=True)
+            old = cfg.md_path(slug, paper, "zh")
+            if old.exists():
+                history.snapshot(cfg, slug, paper, "translation", old.read_text(encoding="utf-8"), "旧版本", legacy=True)
             target.write_text("\n\n".join(translated) + "\n", encoding="utf-8")
+            history.snapshot(cfg, slug, paper, "translation", target.read_text(encoding="utf-8"), getattr(llm, "model", ""))
             legacy = cfg.md_dir / f"{slug}.zh.md"
             if legacy != target and legacy.exists():
                 legacy.unlink(missing_ok=True)

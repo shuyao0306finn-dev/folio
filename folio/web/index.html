@@ -7,6 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2224%22%20fill%3D%22%230a0a0b%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M26%2029%2077%2019%2077%2032%2040%2040%2040%2076%2026%2081ZM46%2046%2070%2041%2070%2054%2046%2059Z%22%2F%3E%3C%2Fsvg%3E">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="research.css">
 </head>
 <body>
 <div class="desktop">
@@ -14,7 +15,7 @@
     <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
     <span class="title-name"><img width="21" height="21" alt="" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2224%22%20fill%3D%22%230a0a0b%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M26%2029%2077%2019%2077%2032%2040%2040%2040%2076%2026%2081ZM46%2046%2070%2041%2070%2054%2046%2059Z%22%2F%3E%3C%2Fsvg%3E">Folio<span>对开本 · 文献全流程</span></span>
     <span class="mode-badge" id="modeBadge" hidden title="当前数据来源"><i aria-hidden="true"></i><span id="modeText">连接中</span></span>
-    <span class="title-spacer"></span>
+    <span id="rCrumb"></span><span class="title-spacer"></span>
     <span class="job-pill" id="jobPill"><i aria-hidden="true"></i><b id="jobText">待命</b></span>
     <button class="btn ghost xs" id="btnCancelJob" type="button" hidden>取消任务</button>
     <div class="seg" id="demoSeg" hidden title="示例场景切换（仅示例模式）">
@@ -22,6 +23,7 @@
       <button type="button" data-state="mid">进行中</button>
       <button type="button" data-state="done" class="on">已完成</button>
     </div>
+    <button id="rApi" class="r-link" type="button" data-goto="settings">配置 API</button>
     <button class="tbtn icon" id="btnTheme" type="button" title="切换深浅色" aria-label="切换深浅色">
       <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
       <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg>
@@ -83,6 +85,10 @@
     </aside>
 
     <main class="content" id="content">
+      <section class="view rs" data-view="home" id="rHome"></section>
+      <section class="view rs" data-view="qa" id="rQa"></section>
+      <section class="view rs" data-view="history" id="rHistory"></section>
+      <section class="view rs" data-view="usage" id="rUsage"></section>
 
       <!-- ============ 工作台 ============ -->
       <section class="view active" data-view="dashboard">
@@ -233,12 +239,13 @@
 
       <!-- ============ 阅读 ============ -->
       <section class="view" data-view="reader">
-        <button class="crumb" id="rcBack" type="button">← 返回工作台</button>
+        <button class="crumb" id="rcBack" type="button">← 返回文献库</button>
+        <button class="btn sm ghost" id="rAskReader" type="button">提问这篇论文 ↗</button>
         <div id="readerEmpty" class="empty" hidden>
           <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M14 12h24l12 12v28H14Z"/><path d="M38 12v12h12"/><path d="M22 34h20M22 42h14"/></svg>
           <b>还没有选中的文献</b>
-          <span>回工作台点清单里的任意一行：摘要、证据核对、原文、译文与个人笔记都在这里。</span>
-          <button class="btn sm" type="button" data-goto="dashboard">去工作台</button>
+          <span>回文献库点清单里的任意一行：摘要、证据核对、原文、译文与个人笔记都在这里。</span>
+          <button class="btn sm" type="button" data-goto="dashboard">去文献库</button>
         </div>
         <div class="reader-grid" id="readerMain" hidden>
           <div class="reader-card">
@@ -274,19 +281,21 @@
         <div class="view-head">
           <div>
             <h2>多篇横向对比</h2>
-            <p class="sub">选 2 篇及以上已生成摘要的文献：先看结构化矩阵，再让模型分析共同观点、观点冲突与潜在研究空白（推断会标注）。</p>
+            <p class="sub">选 2 篇及以上已生成摘要的文献：将发送题名、摘要字段和引文。已修订的论文改用手动摘要。相同条件优先恢复历史结果。</p>
           </div>
         </div>
         <div id="cmpEmpty" class="empty" hidden>
           <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="10" y="12" width="18" height="40" rx="3"/><rect x="36" y="12" width="18" height="40" rx="3"/><path d="M15 22h8M15 30h8M41 22h8M41 30h8"/></svg>
           <b>还没有可以对比的文献</b>
           <span>先在工作台生成至少 2 篇摘要，再回来勾选对比。</span>
-          <button class="btn sm" type="button" data-goto="dashboard">去工作台</button>
+          <button class="btn sm" type="button" data-goto="dashboard">去文献库</button>
         </div>
         <div id="cmpMain" hidden>
           <div class="compare-head">
             <span class="lib-count" id="cmpSelectedCount">已选 0 篇</span>
             <button class="btn primary sm" id="cmpRun" type="button">开始对比分析</button>
+            <button class="btn ghost sm" type="button" data-studio="open" id="rViewSaved" hidden>查看已存记录</button>
+            <button class="btn ghost sm" id="rAgain" hidden type="button">重新分析</button>
             <button class="btn ghost sm" id="cmpClear" type="button">清空选择</button>
             <span class="spacer" style="flex:1"></span>
             <button class="btn ghost sm" id="cmpExportMd" type="button" disabled>导出 Markdown</button>
@@ -303,19 +312,13 @@
       <section class="view" data-view="settings">
         <div class="view-head">
           <div>
-            <h2>设置</h2>
+            <h2>偏好设置</h2>
             <p class="sub" id="setSub">接入你自己的模型、文献库、Zotero 与 Obsidian；保存后立刻生效，密钥不会回传到页面。</p>
           </div>
         </div>
         <div class="set-wrap">
           <div class="set-card">
-            <h3 class="set-h3">文献库</h3>
-            <div class="set-grid">
-              <label class="set-field"><span>文献库目录</span><input class="input mono" id="setRoot" spellcheck="false" autocomplete="off"></label>
-              <label class="set-field"><span>主题名</span><input class="input" id="setTopic"></label>
-            </div>
-
-            <h3 class="set-h3">模型 <span class="opt">摘要 / 翻译 / 对比需要</span></h3>
+            <h3 class="set-h3">模型与 API <span class="opt">问答 / 摘要 / 翻译 / 对比</span></h3>
             <div class="set-grid">
               <label class="set-field"><span>接口地址</span><input class="input mono" id="setBaseUrl" spellcheck="false" autocomplete="off"></label>
               <label class="set-field"><span>模型名</span><input class="input mono" id="setModel" spellcheck="false" autocomplete="off"></label>
@@ -325,10 +328,16 @@
               <input class="input mono" id="setApiKey" type="password" placeholder="留空表示不修改" autocomplete="off">
             </label>
             <div class="set-actions">
-              <button class="btn ghost sm" id="setTestModel" type="button">测试模型连接</button>
+              <button class="btn ghost sm" id="rSave" type="button">保存并体检</button><button class="btn ghost sm" id="setTestModel" type="button">测试模型连接</button>
               <span class="test-result" id="setTestResult" role="status"></span>
             </div>
             <p class="set-note">用本机 Ollama 就把地址填 <code>http://127.0.0.1:11434/v1</code>，key 留空。任何 OpenAI 兼容服务都可以。</p>
+
+            <h3 class="set-h3">文献库</h3>
+            <div class="set-grid">
+              <label class="set-field"><span>文献库目录</span><input class="input mono" id="setRoot" spellcheck="false" autocomplete="off"></label>
+              <label class="set-field"><span>主题名</span><input class="input" id="setTopic"></label>
+            </div>
 
             <h3 class="set-h3">摘要模板 <span class="opt">学科差异化</span></h3>
             <div class="set-grid">
@@ -382,7 +391,7 @@
                 <button class="btn ghost sm" id="btnExportBibtex" type="button">导出全部 BibTeX</button>
                 <button class="btn ghost sm danger" id="btnClearData" type="button">清理本地生成数据</button>
               </div>
-              <p class="set-note">清理只删除本地生成的 Markdown、摘要、译文、笔记层与清单状态；PDF 与 Obsidian / Zotero 里已有的内容不动，需二次确认。</p>
+              <p class="set-note">清理只删除本地生成的 Markdown、摘要、译文、笔记层、下载与研究历史、用量和清单状态；PDF 与 Obsidian / Zotero 里已有的内容不动，需二次确认。</p>
             </section>
             <section class="panel">
               <div class="panel-head"><div><h3>命名与归档规则</h3></div></div>
@@ -488,6 +497,7 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script src="demo.js"></script>
 <script src="downloads.js"></script>
+<script src="research.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

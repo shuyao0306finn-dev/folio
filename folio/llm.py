@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import os
 import time
+import sqlite3
+import logging
+
+from . import history
 from urllib.parse import urlparse
 
 import requests
@@ -59,19 +63,32 @@ class DeepSeek:
     def from_config(cls, cfg: Config, model: str | None = None) -> "DeepSeek":
         base_url = endpoint(cfg)
         key = api_key(cfg)
+        if cfg.get("deepseek.no_local_key", False) and is_local_endpoint(base_url):
+            key = ""
         if not key and not is_local_endpoint(base_url):
             raise ConfigError(
                 f"端点 {base_url} 需要 API key：在 .env 里填 DEEPSEEK_API_KEY，"
                 "或在 config.toml 的 [deepseek] 里填 api_key；"
                 "也可以把 base_url 换成本机或自建服务（如 Ollama 的 http://127.0.0.1:11434/v1）。"
             )
-        return cls(
+        client = cls(
             key,
             base_url,
             model or model_name(cfg),
             int(cfg.get("deepseek.timeout", 180)),
             int(cfg.get("deepseek.retries", 3)),
         )
+
+        client.cfg = cfg
+        return client
+
+    def _account(self, status, usage=None):
+        if hasattr(self, "cfg"):
+            try:
+                history.record_call(self.cfg, getattr(self, "task", "连接测试"), self.model,
+                                    status, usage, getattr(self, "subject", ""))
+            except (OSError, sqlite3.Error, ValueError):
+                logging.warning("无法记录本次用量，请检查文献库写入权限和磁盘空间")
 
     def chat(self, messages: list[dict], *, json_mode: bool = False, temperature: float = 0.3, max_tokens: int = 8000) -> str:
         payload = {
@@ -98,17 +115,24 @@ class DeepSeek:
                     timeout=self.timeout,
                 )
             except requests.RequestException as exc:
+                self._account("网络错误")
                 last_error = f"网络错误：{exc.__class__.__name__}"
                 time.sleep(min(2 ** attempt * 2, 20))
                 continue
 
             if response.status_code == 200:
-                data = response.json()
                 try:
-                    return data["choices"][0]["message"]["content"]
-                except (KeyError, IndexError) as exc:
-                    raise LLMError(f"返回结构异常：{str(data)[:200]}") from exc
+                    data = response.json()
+                    content = data["choices"][0]["message"]["content"]
+                    if not isinstance(content, str):
+                        raise ValueError()
+                except (KeyError, IndexError, TypeError, ValueError) as exc:
+                    self._account("响应格式异常")
+                    raise LLMError("模型未返回文本，请检查服务配置") from exc
+                self._account("成功", data.get("usage"))
+                return content
 
+            self._account(f"HTTP {response.status_code}")
             detail = response.text[:300]
             if response.status_code in {429, 500, 502, 503, 504}:
                 last_error = f"HTTP {response.status_code}：{detail}"

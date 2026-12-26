@@ -10,6 +10,7 @@ import io
 import json
 import os
 import socket
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -24,7 +25,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import requests
 
-from . import cnki, compare, dedupe, downloads, imports, llm, notes, obsidian, paths, settings, sources, stages
+from . import cnki, history, research, dedupe, downloads, imports, llm, notes, obsidian, paths, settings, sources, stages
 from .archive import archive as archive_stage
 from .config import Config, load
 from .evidence import evidence_key
@@ -34,7 +35,7 @@ from .summarize import TEMPLATES, summarize as summarize_stage
 from .translate import translate as translate_stage
 from .util import read_json, reason, split_pages
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 WEB_DIR = paths.bundle_root() / "folio" / "web"
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -497,6 +498,7 @@ def clear_local_data(cfg: Config) -> dict:
                     except OSError:
                         pass
         counts[name] = removed
+    counts["research"] = history.clear(cfg)
     downloads.journal(cfg).unlink(missing_ok=True)
     if cfg.state_path.exists():
         cfg.state_path.unlink(missing_ok=True)
@@ -759,7 +761,12 @@ class Handler(BaseHTTPRequestHandler):
                 fn(cfg, state)
 
             name = f"{label} · {len(slugs)} 篇" if slugs else label
-            return self._json({"started": JOB.start(name, runner), "job_id": JOB.id})
+            if not history.gate.acquire(blocking=False):
+                return self._json({"error": "正在分析文献，请稍后再启动任务"}, 409)
+            try:
+                return self._json({"started": JOB.start(name, runner), "job_id": JOB.id})
+            finally:
+                history.gate.release()
 
         if path.startswith("/api/downloads/"):
             origin = self.headers.get("Origin")
@@ -836,7 +843,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "有任务在跑，等它跑完再改设置"}, 409)
             try:
                 cfg, _state = _load(cfg_path)
-                result = settings.apply(cfg, data)
+                if not history.gate.acquire(blocking=False):
+                    return self._json({"error": "正在分析文献，请稍后再修改设置"}, 409)
+                try:
+                    result = settings.apply(cfg, data)
+                finally:
+                    history.gate.release()
                 fresh, _ = _load(cfg_path)
                 result.update({"settings": settings.read(fresh)})
                 return self._json(result)
@@ -891,27 +903,25 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 return self._json({"error": reason(exc)}, 500)
 
-        if path == "/api/compare":
-            cfg, state = _load(cfg_path)
-            picked = [str(item) for item in (data.get("slugs") or []) if str(item).strip()]
-            if len(picked) < 2:
-                return self._json({"error": "至少选择 2 篇文献"}, 400)
-            matrix = compare.build_matrix(cfg, state, picked)
-            if not llm.key_ready(cfg):
-                return self._json(
-                    {
-                        "matrix": matrix,
-                        "analysis": None,
-                        "need_model": True,
-                        "error": f"还没配置模型 key（{cfg.env_path()}），先展示对比矩阵；配好 key 后可生成共同观点 / 冲突 / 空白分析",
-                    }
-                )
+        if path == "/api/compare" or path.startswith("/api/research/"):
+            origin = self.headers.get("Origin")
+            if self.headers.get_content_type() != "application/json" or (
+                origin and origin != "http://" + self.headers.get("Host", "")
+            ):
+                return self._json({"error": "请从本机 Folio 页面操作"}, 403)
             try:
-                return self._json(compare.analyze(cfg, state, picked))
-            except (LLMError, ValueError) as exc:
-                return self._json({"matrix": matrix, "analysis": None, "error": reason(exc)})
-            except Exception as exc:
-                return self._json({"matrix": matrix, "analysis": None, "error": reason(exc)})
+                action = path.rsplit("/", 1)[-1]
+                if JOB.running and action in ("compare", "ask", "vault"):
+                    return self._json({"error": "请等待当前任务结束"}, 409)
+                cfg, state = _load(cfg_path)
+                if data.get("library") and data["library"] != str(cfg.library_root):
+                    return self._json({"error": "文献库已切换，请刷新页面"}, 409)
+                result = research.dispatch(cfg, state, action, data)
+                return self._json(result)
+            except (ValueError, llm.LLMError, KeyError, RuntimeError) as exc:
+                return self._json({"error": reason(exc)}, 400)
+            except (OSError, sqlite3.Error) as exc:
+                return self._json({"error": "读写失败，请检查文献库路径和权限。" + reason(exc)}, 500)
 
         if path == "/api/duplicates/merge":
             cfg, state = _load(cfg_path)
@@ -928,7 +938,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "需要确认：请传入 confirm = DELETE"}, 400)
             cfg, _state = _load(cfg_path)
             try:
-                counts = clear_local_data(cfg)
+                if not history.gate.acquire(blocking=False):
+                    return self._json({"error": "有研究正在进行，请稍后清理"}, 409)
+                try:
+                    counts = clear_local_data(cfg)
+                finally:
+                    history.gate.release()
                 JOB.log(f"已清理本地生成数据：{counts}（PDF 与 Obsidian / Zotero 内容未动）")
                 return self._json({"ok": True, "counts": counts})
             except Exception as exc:

@@ -12,6 +12,7 @@ from datetime import datetime
 
 import yaml
 
+from . import history
 from .config import Config
 from .evidence import verify_quotes
 from .llm import DeepSeek, LLMError
@@ -289,6 +290,7 @@ def summarize(
     should_stop=None,
 ) -> dict:
     llm = DeepSeek.from_config(cfg)
+    llm.task = "论文摘要"
     cfg.meta_dir.mkdir(parents=True, exist_ok=True)
     stats = {"ok": 0, "skipped": 0, "failed": 0}
     default_tpl = template or str(cfg.get("summary.template", "general") or "general")
@@ -304,6 +306,7 @@ def summarize(
             break
         if paper is None:
             continue
+        llm.subject = (state.papers.get(slug) or {}).get("title") or slug
         if state.done(slug, "summarize") and not force:
             stats["skipped"] += 1
             continue
@@ -348,9 +351,13 @@ def summarize(
             data["template"] = tpl
             data["generated_at"] = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
             data["source_lang"] = lang
+            old = cfg.md_path(slug, paper, "summary")
+            if old.exists():
+                history.snapshot(cfg, slug, paper, "summary", old.read_text(encoding="utf-8"), "旧版本", legacy=True)
             write_json(cfg.meta_dir / f"{slug}.json", data)
             out = cfg.md_path(slug, paper, "summary", fresh=True)
             out.write_text(render(cfg, paper, data, tpl), encoding="utf-8")
+            history.snapshot(cfg, slug, paper, "summary", out.read_text(encoding="utf-8"), getattr(llm, "model", ""))
             legacy = cfg.md_dir / f"{slug}.summary.md"
             if legacy != out and legacy.exists():
                 legacy.unlink(missing_ok=True)

@@ -6,6 +6,7 @@ import json
 import os
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from . import llm, paths
 from .config import Config
@@ -118,12 +119,24 @@ def apply(cfg: Config, data: dict) -> dict:
 
     base_url = str(data.get("base_url") or "").strip()
     if base_url:
+        target = urlsplit(base_url)
+        if (target.scheme not in ("http", "https") or not target.hostname or target.username
+                or target.password or target.query or target.fragment):
+            raise ValueError("请填模型的接口根地址，密钥仅填入 API Key")
+        old = urlsplit(llm.endpoint(cfg))
+        if ((target.scheme, target.netloc.lower()) != (old.scheme, old.netloc.lower())
+                and llm.api_key(cfg) and not str(data.get("api_key") or "").strip()
+                and not llm.is_local_endpoint(base_url)):
+            raise ValueError("已更换服务地址。请填入新服务的 API Key，以免误用原密钥。")
         put("deepseek", "base_url", base_url.rstrip("/"), "模型地址")
     model = str(data.get("model") or "").strip()
     if model:
         put("deepseek", "model", model, "模型名")
 
     api_key = str(data.get("api_key") or "").strip()
+    if base_url and llm.is_local_endpoint(base_url):
+        if api_key or not llm.is_local_endpoint(llm.endpoint(cfg)):
+            put("deepseek", "no_local_key", not bool(api_key), "本机认证")
     if api_key:
         env_text = env_set(env_text, "DEEPSEEK_API_KEY", api_key)
         saved.append("模型 key")

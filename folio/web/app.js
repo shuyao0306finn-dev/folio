@@ -39,7 +39,7 @@ const GUIDE = [
     html: `<div class="guide-flow"><span>① 导入 PDF / 知网勾选 / RIS</span><i>→</i><span>② 转 Markdown</span><i>→</i><span>③ 译中文（可选）</span><i>→</i><span>④ 摘要 + 证据核对</span><i>→</i><span>⑤ 归档 / 导出</span></div>
       <h3>最短路径（不碰知网）</h3>
       <ol class="guide-list">
-        <li>工作台点「导入 PDF」或把 PDF 拖进虚线框（一次可多篇，自动查重）。</li>
+        <li>文献库点「导入 PDF」或把 PDF 拖进虚线框（一次可多篇，自动查重）。</li>
         <li>点「全流程一键跑」，或逐段点 02 → 04 → 05。</li>
         <li>在阅读页看摘要：每条引文有页码与核对状态，可「查看原文」「加入笔记」。</li>
         <li>在「对比」页勾 2 篇以上，生成对比矩阵与分析，导出 Markdown / CSV。</li>
@@ -231,7 +231,7 @@ const realBackend = {
   cnkiOpen: () => apiPost('/api/cnki/open', {}),
   cnkiCollect: () => apiPost('/api/cnki/collect', {}),
   cnkiPick: (titles) => apiPost('/api/cnki/pick', { titles }),
-  compare: (slugs) => apiPost('/api/compare', { slugs }),
+  compare: (slugs, force) => apiPost('/api/compare', { slugs, force }),
   merge: (keep, drop) => apiPost('/api/duplicates/merge', { keep, drop }),
   clearData: (confirm) => apiPost('/api/data/clear', { confirm }),
   paperDetail: (slug) => apiGet('/api/paper/' + encodeURIComponent(slug)),
@@ -407,6 +407,7 @@ async function refreshState() {
     toast('读取状态失败：' + (e && e.message ? e.message : e), 'bad');
   }
   if (S.demo) S.state = demo.state();
+  else studio.libraryChanged();
 }
 
 /* ---------- 任务轮询 ---------- */
@@ -432,6 +433,7 @@ function startJobWatch() {
       renderAll();
       if (S.view === 'reader' && S.selected) await openReader(S.selected, null, true);
       if (S.view === 'compare') renderCompare();
+      if (!S.demo && ['home', 'history', 'usage'].includes(S.view)) await studio.enter(S.view);
     }
   };
   tick();
@@ -1701,6 +1703,10 @@ function renderCompare() {
   const notice = $('cmpNotice');
   const res = S.compareResult;
   const valid = res && S.compareFor === compareKey();
+  $('rAgain').hidden = !(valid && res.record_id);
+  $('rViewSaved').hidden = $('rAgain').hidden;
+  $('rViewSaved').dataset.value = valid ? res.record_id||'' : '';
+  $('rAgain').disabled = S.compareLoading;
   if (valid && res.error) {
     notice.hidden = false;
     notice.className = 'cmp-notice warn';
@@ -1712,7 +1718,7 @@ function renderCompare() {
   } else if (valid && res.analysis && !res.error) {
     notice.hidden = false;
     notice.className = 'cmp-notice';
-    notice.textContent = `由 ${res.model || '模型'} 生成于 ${res.generated_at || ''}；每条证据已回原文核对，空白类判断标为推断。`;
+    notice.textContent = `${res.cached ? "已恢复上次分析，未调用模型" : "已保存至研究历史"} · ${res.model || '模型'} · ${res.generated_at || ''} · 引文自动匹配仍需人工确认。`;
   } else { notice.hidden = true; notice.innerHTML = ''; }
   $('cmpMatrix').innerHTML = valid ? matrixHtml(res.matrix) : '';
   $('cmpAnalysis').innerHTML = valid && res.analysis ? analysisHtml(res.analysis, res.matrix) : '';
@@ -1735,7 +1741,8 @@ function matrixHtml(matrix) {
     }).join('');
     return `<tr><td class="col-paper">${esc(r.title)}${r.has_summary ? '' : '<br><span class="pill warn" style="margin-top:4px">缺少摘要</span>'}<br><span style="font-size:10.5px;color:var(--muted);font-weight:400">${esc([r.author, r.date].filter(Boolean).join(' · '))}</span></td>${cells}</tr>`;
   }).join('');
-  return `<div class="matrix-wrap"><table class="matrix"><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
+  const small = fields.map((f,i)=>`<details ${i===0?'open':''}><summary>${esc(f.label)}</summary>${matrix.rows.map((r,j)=>`<div><b>${pad2(j+1)}　${esc(r.title)}</b><p>${esc(r.fields[f.key]||'原文未说明')}</p></div>`).join('')}</details>`).join('');
+  return `<div class="r-mobile-matrix">${small}</div><div class="matrix-wrap"><table class="matrix"><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
 }
 
 function analysisHtml(analysis, matrix) {
@@ -1747,7 +1754,7 @@ function analysisHtml(analysis, matrix) {
     const inner = items.length ? items.map((item) => {
       const tags = [];
       if (item.inference) tags.push('<span class="pill info">推断</span>');
-      tags.push(item.grounded ? '<span class="pill ok">证据已核对</span>' : '<span class="pill warn">证据待核对</span>');
+      tags.push(item.grounded ? '<span class="pill ok">有引文匹配</span>' : '<span class="pill warn">证据待核对</span>');
       if (!item.evidence || !item.evidence.length) tags.push('<span class="pill warn">未给出证据</span>');
       const ev = (item.evidence || []).map((e) => {
         const loc = e.page ? `PDF 第 ${e.page} 页` : '未在正文中定位';
@@ -1764,7 +1771,7 @@ function analysisHtml(analysis, matrix) {
   }).join('') + (analysis.note ? `<div class="cmp-notice"><span>${esc(analysis.note)}</span></div>` : '');
 }
 
-async function runCompare() {
+async function runCompare(force = false) {
   if (S.compareSel.length < 2) { toast('至少选择 2 篇文献', 'warn'); return; }
   if (S.compareLoading) return;
   S.compareLoading = true;
@@ -1773,7 +1780,8 @@ async function runCompare() {
   renderCompare();
   const key = compareKey();
   try {
-    const res = await S.backend.compare(S.compareSel.slice());
+    const res = await S.backend.compare(S.compareSel.slice(), force === true);
+    if (compareKey() !== key) { S.compareLoading=false; renderCompare(); return; }
     S.compareResult = res;
     S.compareFor = key;
   } catch (e) {
@@ -1813,7 +1821,7 @@ function compareMarkdown(res) {
         lines.push(`- ${item.statement}${tags.length ? `（${tags.join('，')}）` : ''}`);
         (item.evidence || []).forEach((e) => {
           const loc = e.page ? `PDF 第 ${e.page} 页` : '待核对';
-          lines.push(`  - ${titleOf[e.slug] || e.slug}：${e.quote}（${loc} · ${e.matched ? '已核对' : '待核对'}）`);
+          lines.push(`  - ${titleOf[e.slug] || e.slug}：${e.quote}（${loc} · ${e.matched ? '原文匹配，待人工确认' : '待核对'}）`);
         });
       });
       lines.push('');
@@ -1828,7 +1836,10 @@ function compareMarkdown(res) {
 function compareCsv(res) {
   const m = res.matrix;
   if (!m) return '';
-  const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const q = (v) => {
+    const text = String(v ?? '');
+    return '"' + (/^\s*[=+@-]/.test(text) ? "'" : '') + text.replace(/"/g,'""') + '"';
+  };
   const rows = [['论文', ...m.fields.map((f) => f.label)].map(q).join(',')];
   m.rows.forEach((r) => rows.push([r.title, ...m.fields.map((f) => r.fields[f.key] || '')].map(q).join(',')));
   return '\ufeff' + rows.join('\n') + '\n';
@@ -1866,13 +1877,13 @@ function renderSettings() {
   $('setModel').value = s.model || '';
   $('setApiKey').value = '';
   $('setApiKey').placeholder = s.has_api_key ? '已保存，留空表示不修改' : '未配置：填入模型 key';
-  $('setApiKeyHint').textContent = s.has_api_key ? `已保存 · ${s.api_key_hint || '••••'}` : '未配置';
+  $('setApiKeyHint').textContent = s.has_api_key ? `已保存` : '未配置';
   $('setTemplate').value = s.summary_template || 'general';
   $('setZoteroOn').checked = !!s.zotero_enabled;
   $('setZoteroUser').value = s.zotero_user_id || '';
   $('setZoteroKey').value = '';
   $('setZoteroKey').placeholder = s.has_zotero_key ? '已保存，留空表示不修改' : '未配置：填入 Zotero key';
-  $('setZoteroKeyHint').textContent = s.has_zotero_key ? `已保存 · ${s.zotero_key_hint || '••••'}` : '未配置';
+  $('setZoteroKeyHint').textContent = s.has_zotero_key ? `已保存` : '未配置';
   $('setObsidianOn').checked = s.obsidian_enabled !== false;
   $('setVault').value = s.obsidian_vault || '';
   $('setObsRoot').value = s.obsidian_root || '文献库';
@@ -1932,6 +1943,7 @@ async function saveSettings() {
 }
 
 async function testModel() {
+  if (S.settingsDirty) { toast('请先保存配置再测试连接', 'warn'); return; }
   const el = $('setTestResult');
   el.className = 'test-result';
   el.textContent = '正在发送一条真实消息测试…';
@@ -1947,7 +1959,7 @@ async function testModel() {
 async function clearLocalData() {
   const body = document.createElement('div');
   body.innerHTML = `<p style="font-size:13px;line-height:1.75;color:var(--ink-2)">将删除本机生成的 Markdown、摘要、译文、个人笔记层、下载记录与状态清单（<code>_work/</code> 与 state.json）。<b>PDF 文件、Obsidian 笔记与 Zotero 条目不会被删除。</b>操作不可撤销，建议先点「导出全部 Markdown」。</p>
-    <p style="font-size:12px;color:var(--muted);margin-top:8px">请输入 <code>DELETE</code> 确认：</p>`;
+    <p style="font-size:12px;color:var(--muted);margin-top:8px">研究历史、下载记录与用量也会被删除。请输入 <code>DELETE</code> 确认：</p>`;
   const input = document.createElement('input');
   input.className = 'input mono confirm-input';
   input.placeholder = 'DELETE';
@@ -1963,6 +1975,7 @@ async function clearLocalData() {
         if (input.value.trim() !== 'DELETE') { toast('请输入 DELETE 再确认', 'warn'); return; }
         try {
           const res = await S.backend.clearData('DELETE');
+          if (!S.demo) studio.reset();
           if (res && res.error) { toast(res.error, 'bad'); return; }
           closeModal();
           S.selected = null; S.detail = null; S.compareSel = []; S.compareResult = null; S.compareFor = '';
@@ -2077,6 +2090,7 @@ function closeOnboard() {
 
 /* ---------- 视图切换与总渲染 ---------- */
 async function setView(view, force = false) {
+  if (view === 'settings' && S.view === 'settings' && !force) { $('setBaseUrl').focus(); return; }
   if (!force) {
     if (S.view === 'settings' && view !== 'settings' && S.settingsDirty) {
       const ok = await askConfirm({ title: '设置有未保存的修改', body: '离开后这些修改会丢失。要先保存吗？点「放弃修改并离开」将不保存。', okText: '放弃修改并离开', cancelText: '留在设置' });
@@ -2091,13 +2105,22 @@ async function setView(view, force = false) {
   document.querySelectorAll('#navMain button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   $('content').scrollTop = 0;
   window.scrollTo(0, 0);
+  if (!S.demo) await studio.enter(view);
   if (view === 'dashboard') renderDashboard();
   if (view === 'reader') {
     if (!S.selected) { $('readerEmpty').hidden = false; $('readerMain').hidden = true; }
     else if (S.detail && S.detail.slug === S.selected) renderReader();
     else if (!force) await openReader(S.selected, null, true);
   }
-  if (view === 'compare') renderCompare();
+  if (view === 'compare') {
+    if (!S.demo && S.compareResult?.record_id) {
+      try {
+        const last = await apiPost('/api/research/read', {id:S.compareResult.record_id});
+        if (last.changed) S.compareResult = null;
+      } catch { S.compareResult = null; }
+    }
+    renderCompare();
+  }
   if (view === 'settings') { await loadSettings(); renderHealth(); if (!S.health) loadHealth(); }
   if (view === 'guide') renderGuide();
 }
@@ -2332,16 +2355,17 @@ function toggleTheme() {
       foot:[{label:'重新连接',kind:'primary',onClick:()=>location.reload()}]});
     return;
   }
-  if (!S.demo) setupDownloads();
+  if (!S.demo) { setupDownloads(); studio.mount(); }
   setupModeUI();
   bindEvents();
   if (!S.demo) await refreshState();
   renderAll();
+  if (!S.demo) await setView("home");
   if (S.state && S.state.busy) {
     try { S.job = await S.backend.job(); startJobWatch(); } catch (e) { /* 忽略 */ }
   }
   loadHealth();
   let seen = false;
   try { seen = !!localStorage.getItem('folio_onboard_seen_v3'); } catch (e) { seen = false; }
-  if (!seen) setTimeout(openOnboard, 120);
+  if (!seen && S.demo) setTimeout(openOnboard, 120);
 })();
