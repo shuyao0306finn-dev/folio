@@ -12,6 +12,8 @@ function dialogHead(title){
 const basePrefs={side:false,first:'home',size:'16',send:'mod',sort:'recent',motion:'auto'};
 
 let preferences={...basePrefs,...readLocal('options',{})},projects=[],selectedHistory='',nowProject='';
+const expandedFolders=new Set();
+let folderRows=null,folderRequest=0;
 const folderName=id=>projects.find(f=>f.id===id)?.name||'';
 const folIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a1 1 0 0 1 1-1h5l2.5 3h8.5a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/></svg>';
 function openProjectDialog(mode,id=''){
@@ -44,15 +46,33 @@ function openProjectDialog(mode,id=''){
 }
 function beginIn(id){return studio.begin(id)}
 function reset(){
+ folderRequest++;expandedFolders.clear();folderRows=null;
  projects=[];selectedHistory=nowProject='';renderFolders()
 }
 async function refreshFolders(){
- const root=S.state.root;
- const data=await studio.call('folders');
- if(S.state.root===root)syncFolders(data.folders)
+ const root=S.state.root,request=++folderRequest;
+ try{
+   const data=await studio.call(expandedFolders.size?'list':'folders');
+   if(S.state.root===root&&request===folderRequest)syncFolders(data.folders,data.items)
+ }catch(err){
+   if(S.state.root!==root||request!==folderRequest)return;
+   if(!folderRows){expandedFolders.clear();renderFolders()}
+   throw err
+ }
 }
-function syncFolders(items){
+function syncFolders(items,records){
+ if(records)folderRequest++;
  projects=items;
+ for(const id of expandedFolders)if(!folderName(id))expandedFolders.delete(id);
+ // History searches must not filter the independent sidebar tree.
+ if(records){
+   folderRows=new Map();
+   for(const {folder,id,title} of records){
+     if(!folder)continue;
+     if(!folderRows.has(folder))folderRows.set(folder,[]);
+     folderRows.get(folder).push({id,title})
+   }
+ }else if(!expandedFolders.size)folderRows=null;
  if(!folderName(selectedHistory))selectedHistory='';
  if(!folderName(nowProject))nowProject='';
  renderFolders()
@@ -61,14 +81,47 @@ function browseDir(id){
  selectedHistory=id;
  return studio.browse()
 }
+function folderContents(f){
+ const rows=[...(folderRows?.get(f.id)||[])];
+ if(preferences.sort==='name')rows.sort((a,b)=>a.title.localeCompare(b.title,'zh'));
+ const links=rows.map(r=>'<button type="button" class="folderRecord" data-studio="open" data-value="'+esc(r.id)+'" title="'+esc(r.title)+'"'+(studio.activeRecord===r.id?' aria-current="page"':'')+'>'+esc(r.title)+'</button>').join('');
+ return (links||'<span class="folderEmpty">'+(f.count?'正在加载…':'暂无研究记录')+'</span>')+
+  '<button type="button" class="folderBrowse" data-browse="'+f.id+'">进入文件夹 →</button>'
+}
 function renderFolders(){
  const box=$('projectBar');if(!box)return;
  box.hidden=!preferences.side;
  const on=S.view==='history'?selectedHistory:['home','qa'].includes(S.view)?nowProject:'';
+ const scroll=box.scrollTop,focus=box.contains(document.activeElement)?document.activeElement.dataset.folder:null;
  box.innerHTML='<div class="dirTitle">文件夹<button aria-label="新建文件夹" id="newFolderSide">＋</button></div>'+
- projects.map(f=>'<button class="folderNav '+(on===f.id?'chosen':'')+'" data-folder="'+f.id+'" title="'+esc(f.name)+'">'+folIcon+'<span>'+esc(f.name)+'</span><small>'+f.count+'</small></button>').join('');
+ projects.map(f=>{
+   const open=expandedFolders.has(f.id),panel='records-'+f.id;
+   return '<button type="button" aria-expanded="'+open+'" aria-controls="'+panel+'" class="folderNav '+(on===f.id?'chosen':'')+'" data-folder="'+f.id+'" title="'+esc(f.name)+'">'+
+    '<svg class="folderCaret" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'+
+    folIcon+'<span>'+esc(f.name)+'</span><small>'+f.count+'</small></button>'+
+    '<div id="'+panel+'" class="folderChildren"'+(open?'':' hidden')+'>'+(open?folderContents(f):'')+'</div>'
+ }).join('');
  $('newFolderSide').onclick=()=>openProjectDialog('create');
- box.querySelectorAll('[data-folder]').forEach(b=>b.onclick=()=>browseDir(b.dataset.folder))
+ box.querySelectorAll('[data-folder]').forEach(b=>{
+   const id=b.dataset.folder;
+   if(id===focus)b.focus({preventScroll:true});
+   b.onclick=async()=>{
+     const opening=!expandedFolders.has(id);
+     if(opening)expandedFolders.add(id);else expandedFolders.delete(id);
+     const panel=b.nextElementSibling;
+     b.setAttribute('aria-expanded',String(opening));
+     panel.hidden=!opening;
+     panel.innerHTML=opening?folderContents(projects.find(f=>f.id===id)):'';
+     if(opening&&!folderRows){
+       try{await refreshFolders()}catch(err){toast(err.message,'bad')}
+     }
+   }
+ });
+ box.onclick=e=>{
+   const browse=e.target.closest('[data-browse]');
+   if(browse)browseDir(browse.dataset.browse)
+ };
+ box.scrollTop=scroll
 }
 
 function historyHeading(){
@@ -97,7 +150,7 @@ function moveDialog(record){
   {label:'移动',kind:'primary',onClick:async()=>{
     try{
       await studio.call('move',{id:record.id,folder:select.value});
-      closeModal();await studio.enter('history')
+      closeModal();await studio.enter('history');if(expandedFolders.size)await refreshFolders()
     }catch(err){toast(err.message,'bad')}
   }}
  ]})

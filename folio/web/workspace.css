@@ -61,12 +61,22 @@ body.studio .sidebar #navMain button[hidden],body.studio #bottomNav button[hidde
 .dirTitle{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:12px;padding:0 7px 6px 12px}
 .dirTitle button,.folderNav,.dirMain,.renameDir,.histRead,.moveRecord{appearance:none;cursor:pointer;background:none;color:inherit;font:inherit;border:0;text-align:left;padding:0;min-width:0}
 .dirTitle button{font:18px var(--sans);border-radius:5px;padding:2px 5px}
-.folderNav{display:flex;gap:10px;align-items:center;border-radius:9px;padding:10px 11px;font:13px var(--sans);width:100%;color:var(--muted)}
+.folderNav{display:flex;gap:7px;align-items:center;border-radius:9px;padding:10px 11px 10px 5px;font:13px var(--sans);width:100%;color:var(--muted)}
 .folderNav span,.truncate{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
 .folderNav small{margin-left:auto;font:11px var(--mono)}
 .folderNav svg,.dirMain svg,.moveRecord svg,.talkIcon svg{width:18px;height:18px;flex:none}
 .folderNav.chosen,.folderNav:hover,.dirTitle button:hover{background:var(--surface);color:var(--ink)}
 .folderNav.chosen svg{color:var(--accent)}
+.folderNav svg.folderCaret{width:13px;height:13px;color:var(--muted);transition:transform .15s}
+.folderNav[aria-expanded=true] .folderCaret{transform:rotate(90deg)}
+.folderNav[aria-expanded=true]{color:var(--ink)}
+.folderChildren:not([hidden]){margin:2px 0 7px 33px;padding-left:6px;border-left:1px solid var(--line)}
+.folderChildren button,.folderEmpty{display:block;box-sizing:border-box;width:100%;padding:7px 8px;border:0;border-radius:7px;background:none;color:var(--muted);font:12px/1.45 var(--sans);text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.folderChildren button{cursor:pointer}
+.folderChildren button:hover,.folderChildren button[aria-current]{background:var(--surface);color:var(--ink)}
+.folderChildren button[aria-current]{font-weight:600}
+.folderChildren .folderBrowse{font-size:11px}
+.folderChildren .folderBrowse:hover{color:var(--accent)}
 .profileSpot{padding:13px 0 0;border-top:1px solid var(--line)}
 .studio #profileToggle .ap-info strong{font:550 15px var(--sans)}
 .ap-avatar{overflow:hidden}.ap-avatar img{display:block;width:100%;height:100%;object-fit:cover}

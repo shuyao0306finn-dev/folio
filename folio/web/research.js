@@ -104,7 +104,7 @@ const studio = (() => {
       <div><div class="r-head"><h2>继续研究</h2>${go('history','全部记录　→')}</div><div id="rRecent">正在加载…</div></div></div>`;
     const data=await call('list');
     if(token!==seq)return;
-    workspace.syncFolders(data.folders);
+    workspace.syncFolders(data.folders,data.items);
     if(workspace.folder){
       $('rHome').querySelector('h1').textContent=workspace.name;
       $('rHome').querySelector('.r-k').textContent='研究文件夹';
@@ -222,7 +222,7 @@ const studio = (() => {
     const token=++seq;
     const data=await call('list',{q:search,kind});
     if(token!==seq||!$('rList')) return;
-    workspace.syncFolders(data.folders);
+    workspace.syncFolders(data.folders,search||kind?undefined:data.items);
     workspace.historyHeading();
     const items=data.items.filter(r=>!workspace.filter||workspace.filter===r.folder);
     if(workspace.byName) items.sort((a,b)=>a.title.localeCompare(b.title,'zh'));
@@ -328,7 +328,7 @@ const studio = (() => {
     if(act==='rename'){
       const input=document.createElement('input');input.className='input';input.maxLength=180;input.value=r.title;input.setAttribute('aria-label','记录标题');
       openModal({title:'重命名记录',body:input,foot:[{label:'取消',onClick:closeModal},{label:'保存',kind:'primary',onClick:async()=>{
-        try{await call('rename',{id:val,title:input.value});closeModal();await openRecord(val);}catch(e){err(e);}
+        try{await call('rename',{id:val,title:input.value});closeModal();await openRecord(val);await workspace.refreshFolders();}catch(e){err(e);}
       }}]});input.select();return;
     }
     if(act==='delete' && await askConfirm({title:'删除这条研究历史？',body:'删除后无法找回。已导出的文件、当前论文与用量统计保留。',okText:'删除记录'})){
@@ -336,6 +336,7 @@ const studio = (() => {
       if(current?.id===val) current=null;
       if(S.compareResult?.record_id===val){S.compareResult=null;S.compareFor='';}
       await setView('history');
+      if(search||kind)await workspace.refreshFolders();
     }
   }
   async function enter(view){
@@ -351,5 +352,7 @@ const studio = (() => {
       if(view==='usage') await usage();
     } catch(e){err(e);}
   }
-  return {mount,enter,reset,libraryChanged,begin,browse,call,openRecord,list};
+  return {mount,enter,reset,libraryChanged,begin,browse,call,openRecord,list,
+    get activeRecord(){return S.view==='qa'?current?.id:S.view==='history'?detail?.id:null}
+  };
 })();
