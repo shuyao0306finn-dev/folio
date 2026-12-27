@@ -15,6 +15,7 @@ from pathlib import Path
 from . import dedupe
 from .config import Config
 from .state import State
+from . import rules
 from .util import display_stem, slugify
 
 MAX_PDF_BYTES = 80 * 1024 * 1024
@@ -58,7 +59,7 @@ def _has_pdf(paper: dict | None) -> bool:
 def _save_pdf_file(cfg: Config, category: str, title: str, author: str, data: bytes) -> Path:
     folder = cfg.pdf_dir / category
     folder.mkdir(parents=True, exist_ok=True)
-    stem = display_stem(title or "未命名文献", author or "")
+    stem = rules.stem(cfg, title or "未命名文献", author or "")
     target = folder / f"{stem}.pdf"
     index = 2
     while target.exists():
@@ -582,11 +583,12 @@ def export_records(papers: list[dict], fmt: str) -> str:
     raise ValueError("不支持的题录格式（支持 ris / bibtex）")
 
 
-def records_filename(papers: list[dict], fmt: str, topic: str = "Folio") -> str:
+def records_filename(papers: list[dict], fmt: str, topic: str = "Folio", cfg=None) -> str:
     ext = "ris" if (fmt or "").lower() == "ris" else "bib"
     if len(papers) == 1:
         p = papers[0]
-        stem = display_stem(p.get("title") or "题录", p.get("author") or "")
+        args = (p.get("title") or "题录", p.get("author") or "")
+        stem = rules.stem(cfg, *args) if cfg else display_stem(*args)
     else:
         stem = re.sub(r'[\\/:*?"<>|\s]+', "-", (topic or "Folio").strip()) or "Folio"
         stem += "-题录"

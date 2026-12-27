@@ -298,7 +298,10 @@ def vault_body(cfg: Config, slug: str, paper: dict, zotero_key: str | None = Non
     return "\n".join(lines)
 
 
-def export_filename(paper: dict | None, slug: str) -> str:
+def export_filename(paper: dict | None, slug: str, cfg=None) -> str:
+    if cfg and paper:
+        from . import rules
+        return rules.stem(cfg, paper.get("title") or slug, paper.get("author") or "") + ".md"
     raw = (paper or {}).get("title") or slug
     name = UNSAFE.sub("-", str(raw).strip())
     name = re.sub(r"\s+", " ", name).strip(" .")[:80].strip(" .") or slug

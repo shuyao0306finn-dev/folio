@@ -257,12 +257,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
 .stage-bar i { display: block; height: 100%; width: 0; background: var(--ink); border-radius: 99px; transition: width .3s ease; }
 .stage.done .stage-bar i { background: var(--green); }
 .stage-count { font-family: var(--mono); font-size: 10.5px; color: var(--muted); flex: none; }
-.stage-go {
-  position: absolute; right: 12px; bottom: 11px; font-family: var(--mono); font-size: 10px; color: var(--accent);
-  opacity: 0; transition: opacity .14s;
-}
-.stage:hover .stage-go { opacity: 1; }
-.stage.running .stage-go { opacity: 1; }
+
 
 /* 文献清单 */
 .library {

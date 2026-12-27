@@ -20,16 +20,17 @@ def split_authors(author: str) -> list[str]:
     return [part.strip() for part in re.split(r"[;；]", author or "") if part.strip()]
 
 
-def display_stem(title: str, author: str) -> str:
-    """给人看的文件名：完整题名（截 80 字）_第一作者，非法字符换成 -。"""
-
-    def clean(text: str) -> str:
+def stem_parts(title: str, author: str) -> tuple[str, str]:
+    def clean(text: str, limit: int) -> str:
         text = UNSAFE_NAME.sub("-", (text or "").strip())
-        return re.sub(r"\s+", " ", text).strip(" .")
+        return re.sub(r"\s+", " ", text).strip(" .")[:limit].strip(" .")
 
-    head = clean(title)[:80].strip(" .")
     authors = split_authors(author)
-    tail = clean(authors[0])[:20].strip(" .") if authors else ""
+    return clean(title, 80), clean(authors[0], 20) if authors else ""
+
+
+def display_stem(title: str, author: str) -> str:
+    head, tail = stem_parts(title, author)
     return f"{head}_{tail}" if tail else (head or "paper")
 
 

@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import llm, paths
+from . import llm, paths, rules
 from .config import Config
 
 
@@ -81,6 +81,8 @@ def read(cfg: Config) -> dict:
         "env_path": str(cfg.env_path()),
         "library_root": str(cfg.path_value("library_root") or ""),
         "topic": cfg.topic,
+        "rules": rules.read(cfg),
+        "collection_root": cfg.get("zotero.collection_root", ""),
         "base_url": llm.endpoint(cfg),
         "model": llm.model_name(cfg),
         "api_key_hint": mask(llm.api_key(cfg)),
@@ -109,6 +111,14 @@ def apply(cfg: Config, data: dict) -> dict:
         nonlocal config_text
         config_text = toml_set(config_text, section, key, _toml_raw(value))
         saved.append(label)
+
+    if "rules" in data:
+        rules.validate(data["rules"])
+        original = rules.read(cfg)
+        for field, value in data["rules"].items():
+            if original[field] != value:
+                put("rules", field, value, "命名与归档规则")
+        saved = list(dict.fromkeys(saved))
 
     library_root = str(data.get("library_root") or "").strip()
     if library_root:
@@ -159,6 +169,9 @@ def apply(cfg: Config, data: dict) -> dict:
         put("obsidian", "vault", str(Path(vault).expanduser()), "Obsidian 库路径")
     obsidian_root = str(data.get("obsidian_root") or "").strip()
     if obsidian_root:
+        relative = Path(obsidian_root)
+        if relative.is_absolute() or relative.drive or ".." in relative.parts:
+            raise ValueError("Obsidian 库内目录请使用相对路径，例如 文献库/论文")
         put("obsidian", "root", obsidian_root, "Obsidian 目录名")
     if "translate_enabled" in data:
         put("translate", "enabled", bool(data.get("translate_enabled")), "全文翻译开关")

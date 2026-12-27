@@ -300,6 +300,78 @@ body.studio #rHistory{max-width:1160px;padding-inline:6.5%}
 @media(min-width:761px){
  @container paperColumn (min-width:466px) and (max-width:635px){
   .studio .stage{padding-inline:8px}
-  .studio .stage-name{min-height:40px;line-height:20px}
+  .studio .stage-name{font-size:12px;line-height:20px}
  }
+}
+/* Personal initials use upright type, including CJK fallback fonts. */
+.ap-avatar{font-family:var(--sans);font-style:normal;font-weight:500;line-height:1;text-align:center;letter-spacing:0}
+.avatarLetter{display:grid;place-items:center;width:100%;height:100%;line-height:1}
+.lookupBox{padding:14px 2px 4px;min-width:0}
+.lookupBox p{margin:0 0 14px;color:var(--muted);font:13px/1.7 var(--sans)}
+.lookupBox form{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:12px;margin:0 2px 14px}
+.lookupBox form .input,.lookupBox form .btn{height:40px;min-width:0;box-sizing:border-box}
+.lookupBox form .btn{white-space:nowrap;min-width:72px;justify-content:center}
+.lookupBox form .input:focus{outline-offset:1px}
+.lookupBox .lookupHit input{flex:none}
+.lookupBox .lookupHit span{min-width:0}
+#prefsBox .ruleGrid{row-gap:0}
+#resetRules{flex:none;white-space:nowrap}
+.ruleExample{background:var(--surface-2);border-radius:12px;padding:16px 18px;margin:8px 0 12px;font:13px/1.65 var(--sans)}
+#rulePreview>div{display:grid;grid-template-columns:78px minmax(0,1fr);gap:7px;margin-top:7px}
+#rulePreview>div span:first-child{color:var(--muted)}
+#guideBody{container-type:inline-size;container-name:guideText}
+#guideBody .guide-table.abilities{display:table;width:100%;table-layout:fixed;overflow:visible}
+#guideBody .abilities :is(th,td){padding:12px 10px;vertical-align:top;text-align:left;line-height:1.75}
+#guideBody .abilities :is(th,td):first-child{width:21%}
+#guideBody .abilities :is(th,td):nth-child(2){width:29%;color:var(--muted)}
+@container guideText (max-width:535px){
+ #guideBody .guide-table.abilities,#guideBody .abilities tbody{display:block}
+ #guideBody .abilities thead{display:none}
+ #guideBody .abilities tr{display:grid;gap:4px;border-top:1px solid var(--line);padding:13px 0}
+ #guideBody .guide-table.abilities tr td:nth-child(n){display:block;width:auto;border:0;padding:0}
+ #guideBody .abilities td:first-child{font-size:14px}
+ #guideBody .abilities td:nth-child(2)::before{content:'入口 · '}
+}
+#onboard .ob-item{grid-template-columns:24px minmax(0,1fr);gap:14px;padding-block:13px}
+#onboard .ob-mark{width:24px;height:24px;font-size:11px}
+#onboard .ob-text b{font-size:14px}
+#onboard .ob-text span{font-size:12px}
+#onboard .ob-head{padding-right:42px}
+#onboard .ob-head h2{line-height:1.4}
+#onboard .ob-list{min-height:0}
+#onboard .ob-foot{flex-shrink:0;padding:14px 24px}
+#onboard .ob-foot button{min-height:34px}
+#onboard .ob-foot button.primary{min-width:90px;justify-content:center}
+@media(max-width:700px){
+ #prefTabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #prefTabs button{font-size:11px}
+ #prefTabs button span{line-height:1.4}
+ #onboard.modal,#modal.modal{padding:12px}
+ #onboard .ob-head,#onboard .ob-foot,#onboard .ob-item{padding-left:17px}
+ #onboard .ob-head h2{font-size:20px}
+ .lookupBox form{gap:9px}
+ .lookupBox form .btn{min-width:58px}
+}
+@media(max-width:385px){#prefTabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-height:520px){
+ #onboard .dialog{max-height:95dvh}
+ #onboard .ob-head,#onboard .ob-foot{padding-block:8px}
+ #onboard .ob-head h2{margin:0}
+ #onboard .ob-head .kicker{display:none}
+}
+#prefsBox .pathField{grid-column:1/-1}
+#prefsBox .pathField>label{font:500 13px/1.6 var(--sans);color:var(--ink)}
+.pathLine{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:10px}
+#prefsBox .pathLine .btn{white-space:nowrap;height:40px;min-width:104px;justify-content:center;border-radius:9px}
+@media(max-width:480px){#prefsBox .pathLine .btn{padding-inline:10px;min-width:88px;font-size:12px}.pathLine{gap:7px}}
+
+.hintShort{display:none}
+@container paperColumn (min-width:466px) and (max-width:735px){
+ .stage .hintShort{display:inline}
+ .stage .hintFull{display:none}
+ .stage .stage-name{white-space:nowrap;font-size:12px}
+}
+@container paperColumn (max-width:465px){
+ .stage .stage-hint{white-space:normal}
+ .stage .stage-count{white-space:nowrap}
 }

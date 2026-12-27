@@ -128,7 +128,8 @@ const studio = (() => {
   }
   function lookup(){
     const body=document.createElement('div');
-    body.innerHTML='<p>在本机检索已转换的正文。勾选后会替换本次选文，点击提问才会发送给模型。已有问答会保留。</p>'+
+    body.className='lookupBox';
+    body.innerHTML='<p>仅检索本机正文。确认后替换所选文献，提问时才发送给模型。</p>'+
       '<form class="r-flex"><input type="search" aria-label="检索关键词" class="input" maxlength="2000" required placeholder="关键词或问题"><button class="btn ghost sm">检索</button></form><div aria-live="polite"></div>';
     const form=body.querySelector('form'),query=form.querySelector('input'),results=form.nextElementSibling;
     query.value=draft;

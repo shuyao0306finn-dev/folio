@@ -19,7 +19,8 @@ from urllib.parse import unquote
 from .browser import BrowserError, ChromeDriver, driver_for
 from .config import Config
 from .state import State
-from .util import display_stem, slugify, write_json
+from . import rules
+from .util import slugify, write_json
 
 CNKIError = BrowserError
 
@@ -348,7 +349,7 @@ def download_one(row: dict, cfg: Config, log=print) -> tuple[Path | None, str]:
     category = classify(row)
     folder = cfg.library_root / "pdf" / category
     folder.mkdir(parents=True, exist_ok=True)
-    stem = display_stem(row["title"], row.get("author") or "")
+    stem = rules.stem(cfg, row["title"], row.get("author") or "")
     target = folder / f"{stem}.pdf"
     index = 2
     while target.exists():

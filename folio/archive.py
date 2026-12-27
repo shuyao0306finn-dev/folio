@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import notes
+from . import rules
 from .config import Config
 from .obsidian import NoteConflict, sync_note, write_note
 from .state import State
@@ -40,7 +41,7 @@ def _creators(author: str) -> list[dict]:
 
 def _payload(cfg: Config, slug: str, paper: dict, collection_key: str) -> dict:
     category = paper.get("category") or "其他"
-    tags = list(dict.fromkeys([cfg.topic, category]))
+    tags = rules.tags(cfg, category)
     item_type = "journalArticle" if category in JOURNAL_CATEGORIES and paper.get("source") else "document"
     payload = {
         "itemType": item_type,
@@ -100,10 +101,20 @@ def archive(
     collections: dict[str, str] = {}
     if zotero:
         try:
-            root = zotero.ensure_collection(str(cfg.get("zotero.collection_root") or cfg.topic))
+            cache = {}
+
+            def collection_for(category):
+                parent = None
+                for name in rules.parts(cfg, "zotero", category):
+                    pair = (parent, name)
+                    if pair not in cache:
+                        cache[pair] = zotero.ensure_collection(name, parent)
+                    parent = cache[pair]
+                return parent
+
             for category in cfg.categories:
-                collections[category] = zotero.ensure_collection(category, root)
-            log(f"Zotero 分类就绪：{cfg.topic} / {len(collections)} 个子分类")
+                collections[category] = collection_for(category)
+            log("Zotero 分类就绪")
         except ZoteroError as exc:
             zotero_reason = f"Zotero 已启用但不可用：{exc}"
             log(f"[警告] {zotero_reason}，本次只写 Obsidian")
@@ -175,7 +186,7 @@ def archive(
                         category = paper.get("category") or "其他"
                         collection = collections.get(category)
                         if not collection:
-                            collection = zotero.ensure_collection(category, root)
+                            collection = collection_for(category)
                             collections[category] = collection
                         key = zotero.find_by_slug(slug, collection) or zotero.find_by_tag(slug, collection)
                     if not key:

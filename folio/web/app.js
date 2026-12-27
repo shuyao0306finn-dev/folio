@@ -18,19 +18,13 @@ const TPL_FALLBACK = [{ id: 'general', label: '通用' }, { id: 'humanities', la
 
 const GUIDE = [
   {
-    title: '是什么 · 面向谁',
-    lead: '一句话：Folio 把「下论文 → 读论文 → 做笔记 → 归档」收进一个本机工具。',
-    html: `<p>Folio 是一个跑在你自己电脑上的学术文献工作台。你可以在知网、Google 学术、Web of Science 或自己的文件夹里选好论文，剩下的逐篇下载、转 Markdown、生成带证据核对的结构化摘要、写进 Obsidian、建 Zotero 条目并附上 PDF，都由它完成。</p>
-      <h3>面向谁</h3>
+    title: '认识 Folio',
+    lead: '在本机管理文献，从阅读原文到整理笔记。',
+    html: `<p>先在「文献库」导入 PDF 或获取有权访问的论文。转换正文后，即可检索、阅读和写笔记。配置模型后，还可以选文提问、生成摘要和对比多篇研究。</p>
+      <h3>使用提醒</h3>
       <ul class="guide-list">
-        <li><b>课程论文 / 文献综述的本科生与研究生</b>：一次收十几篇，先看摘要与可引用观点，再决定精读哪几篇。</li>
-        <li><b>要跟踪一个主题的研究者</b>：把同一主题的文献放进一个库，用「横向对比」看共同观点、分歧与研究空白。</li>
-        <li><b>习惯 Obsidian + Zotero 的人</b>：笔记自动落进库，Zotero 条目带 PDF 附件，不用手工搬运。</li>
-      </ul>
-      <h3>它不做什么</h3>
-      <ul class="guide-list">
-        <li>不替你绕过知网权限，不自动检索、不自动勾选：只读你自己打勾的那几篇。</li>
-        <li>不编造内容：摘要缺失的字段写「原文未说明」，引文回原文找不到就标「待核对」。</li>
+        <li>请自行登录学术网站并选择文献。遇到付费或权限限制，请通过正规渠道获取全文。</li>
+        <li>模型可能出错。引用前请打开原文，核对页码、数据和上下文。</li>
       </ul>`,
   },
   {
@@ -45,12 +39,13 @@ const GUIDE = [
         <li>在「对比」页勾 2 篇以上，生成对比矩阵与分析，导出 Markdown / CSV。</li>
       </ol>
       <h3>关键能力</h3>
-      <table class="guide-table"><thead><tr><th>能力</th><th>在哪</th><th>说明</th></tr></thead><tbody>
-        <tr><td>原文证据核对</td><td>阅读 → 摘要与证据</td><td>引文回提取正文定位：逐字一致标「原文匹配」（自动，不等同于人工确认）；只找到相近句标「待核对·相似候选」并给出差异与否定词 / 数值提示；找不到标「待核对」不沿用模型页码；可人工确认或存疑</td></tr>
-        <tr><td>学科模板</td><td>设置 / 阅读页</td><td>通用、人文社科（理论框架、史料、争议、论证脉络）、理工科（实验设计、数据来源、关键结果）</td></tr>
-        <tr><td>多篇横向对比</td><td>对比</td><td>结构化矩阵 + 共同观点 / 观点冲突 / 潜在研究空白（推断标注）</td></tr>
-        <tr><td>个人笔记与修订</td><td>阅读页底部</td><td>手改摘要与生成版本分开保存；可恢复生成版本；导出时合并</td></tr>
-        <tr><td>导出</td><td>阅读页 / 设置</td><td>单篇 Markdown、全部打包 zip、对比 Markdown / CSV；单篇 / 全部 RIS 与 BibTeX 题录（不依赖 Zotero 也可导出）</td></tr>
+      <table class="guide-table abilities"><thead><tr><th>功能</th><th>入口</th><th>说明</th></tr></thead><tbody>
+        <tr><td>全文检索</td><td>研究工作台</td><td>查找正文片段，勾选后可向模型提问。</td></tr>
+        <tr><td>证据核对</td><td>阅读页 · 摘要与证据</td><td>打开引文所在页，确认原文是否支持结论。</td></tr>
+        <tr><td>摘要模板</td><td>偏好设置 · 文献与翻译</td><td>可选择通用、人文社科或理工科。</td></tr>
+        <tr><td>横向对比</td><td>横向对比</td><td>选择至少两篇有摘要的文献，比较研究方法与结论。</td></tr>
+        <tr><td>个人笔记</td><td>阅读页 · 摘要与证据</td><td>在底部记录想法，手动修订与生成稿分开保存。</td></tr>
+        <tr><td>文件导出</td><td>阅读页或数据管理</td><td>导出单篇笔记，或批量下载 Markdown 和题录。</td></tr>
       </tbody></table>`,
   },
   {
@@ -59,7 +54,7 @@ const GUIDE = [
     html: `<ul class="guide-list">
         <li><b>模型</b>（摘要、翻译、对比需要）：DeepSeek 或任何 OpenAI 兼容端点；本机 Ollama 填 <code>http://127.0.0.1:11434/v1</code>，key 留空。没配 key 时其余功能照常可用，对比只展示矩阵。</li>
         <li><b>Zotero</b>（可选）：<code>zotero.org/settings/keys</code> 新建 key，勾读 / 写 / 文件；User ID 在同一页。</li>
-        <li><b>Obsidian</b>（可选）：填 vault 路径与库内目录（默认 文献库），笔记按 <code>{root}/{主题}/{分类}/题名_第一作者.md</code> 写入。同步只替换 <code>&lt;!-- folio:managed:start/end --&gt;</code> 之间的受管区域（当前选用的摘要修订、证据状态、个人笔记），区域外手写内容保留；检测到外部修改会先显示差异，可合并保留、备份后覆盖或取消（取消不改动原文件）。</li>
+        <li><b>Obsidian</b>（可选）：填 vault 路径与库内目录（默认 文献库），默认按「主题 / 分类」组织笔记，可在「偏好设置 → 命名与归档」调整。同步只替换 <code>&lt;!-- folio:managed:start/end --&gt;</code> 之间的受管区域（当前选用的摘要修订、证据状态、个人笔记），区域外手写内容保留；检测到外部修改会先显示差异，可合并保留、备份后覆盖或取消（取消不改动原文件）。</li>
       </ul>
       <h3>数据边界</h3>
       <ul class="guide-list">
@@ -666,12 +661,14 @@ function renderStages() {
     if (s.key === 'translate' && !translateEnabled()) hint = '可选 · 未启用（设置里开启）';
     else if (s.key === 'translate' && translateEnabled() && !translateBackfill() && stat.done === 0 && stat.pending === 0) hint = '只译新增（已摘要旧文献不补译）';
     const pct = stat.total ? Math.round((stat.done / stat.total) * 100) : 0;
+    el.title = hint;
+    const shortHint = {download:'导入或下载',convert:'提取正文',translate:translateEnabled()?'已开启':'可选',summarize:'核对证据',archive:'同步资料'}[s.key];
     el.innerHTML = `
       <div class="stage-top"><span class="stage-num">${s.num}</span><span class="stage-mark" aria-hidden="true">${mark}</span></div>
       <div class="stage-name">${s.name}</div>
-      <div class="stage-hint">${esc(hint)}</div>
+      <div class="stage-hint"><span class="hintFull">${esc(hint)}</span><span class="hintShort">${shortHint}</span></div>
       <div class="stage-foot"><span class="stage-bar"><i style="width:${pct}%"></i></span><span class="stage-count">${stat.done}/${stat.total}</span></div>
-      <span class="stage-go">${stat.pending ? `待处理 ${stat.pending} →` : '点击运行'}</span>`;
+      `;
     el.addEventListener('click', () => onStageClick(s.key));
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onStageClick(s.key); } });
     box.appendChild(el);
@@ -1238,7 +1235,9 @@ function renderReaderSummary(body, d) {
       ? `<button class="btn primary sm" type="button" data-ract="rc-convert">转 Markdown</button>`
       : `<button class="btn primary sm" type="button" data-ract="${(!S.demo && !S.state.key_ok) ? 'rc-goto-settings' : 'rc-summarize'}">${(!S.demo && !S.state.key_ok) ? '去设置填 key' : '生成摘要'}</button>`;
     html += `<div class="empty" style="padding:26px 16px"><b>这篇还没有摘要</b><span>${d.has_md ? '选好模板后点「生成摘要」：会调用模型，并把每条引文回原文核对。' : '先完成「转 Markdown」，再生成摘要。'}</span><div class="hero-actions" style="justify-content:center">${primary}</div></div>`;
-    body.innerHTML = html;
+    renderNotesBox(body,d,html);
+    const edit=body.querySelector('#rcEditBtn');
+    if(edit)edit.hidden=true;
     return;
   }
   if (S.readerEdit) {
@@ -1255,6 +1254,10 @@ function renderReaderSummary(body, d) {
     if (d.summary_edited) html += `<div class="edit-actions"><span class="pill info">当前显示的是你的手工修订版</span><button class="btn ghost xs" type="button" data-ract="rc-restore">恢复生成版本</button></div>`;
   }
   html += evidenceHtml(d);
+  renderNotesBox(body,d,html);
+}
+
+function renderNotesBox(body,d,html){
   const stateText = S.notesDirty ? '<span class="dirty-mark">有未保存修改</span>' : (d.user && d.user.updated_at ? `已保存于 ${esc(d.user.updated_at)}` : '还没有笔记');
   html += `<div class="notes-box">
       <h3>个人笔记</h3>
@@ -1478,6 +1481,7 @@ async function exportPaper(slug) {
     return;
   }
   S.backend.exportMarkdown(slug);
+  guideFlag('export',true);
   S.exportedOnce = true;
   toast('已开始下载 Markdown', 'ok');
   renderOnboard();
@@ -1486,6 +1490,7 @@ async function exportPaper(slug) {
 async function exportAll() {
   if (S.demo) { downloadText('Folio-示例导出.md', S.backend.exportAll()); S.exportedOnce = true; toast('已导出全部示例 Markdown', 'ok'); renderOnboard(); return; }
   S.backend.exportAll();
+  guideFlag('export',true);
   S.exportedOnce = true;
   toast('已开始下载全部 Markdown（zip）', 'ok');
   renderOnboard();
@@ -1852,6 +1857,7 @@ function compareCsv(res) {
 /* ---------- 设置 ---------- */
 function serializeSettingsForm() {
   return JSON.stringify({
+    rules: workspace.readRules(),
     root: $('setRoot').value.trim(), topic: $('setTopic').value.trim(), baseUrl: $('setBaseUrl').value.trim(), model: $('setModel').value.trim(),
     apiKey: $('setApiKey').value, zoteroOn: $('setZoteroOn').checked, zoteroUser: $('setZoteroUser').value.trim(), zoteroKey: $('setZoteroKey').value,
     obsidianOn: $('setObsidianOn').checked, vault: $('setVault').value.trim(), obsRoot: $('setObsRoot').value.trim(),
@@ -1891,6 +1897,7 @@ function renderSettings() {
   $('setObsidianOn').checked = s.obsidian_enabled !== false;
   $('setVault').value = s.obsidian_vault || '';
   $('setObsRoot').value = s.obsidian_root || '文献库';
+  if(!S.demo) workspace.fillRules(s.rules);
   $('setTranslateOn').checked = !!s.translate_enabled;
   $('setTranslateBackfill').checked = !!s.translate_backfill;
   $('setTranslateBackfill').disabled = !s.translate_enabled;
@@ -1922,6 +1929,7 @@ function collectSettingsForm() {
     obsidian_root: $('setObsRoot').value.trim(), translate_enabled: $('setTranslateOn').checked,
     translate_backfill: $('setTranslateBackfill').checked, summary_template: $('setTemplate').value,
   };
+  if(!S.demo) out.rules=workspace.readRules();
   if ($('setApiKey').value.trim()) out.api_key = $('setApiKey').value.trim();
   if ($('setZoteroUser').value.trim()) out.zotero_user_id = $('setZoteroUser').value.trim();
   if ($('setZoteroKey').value.trim()) out.zotero_key = $('setZoteroKey').value.trim();
@@ -1943,6 +1951,7 @@ async function saveSettings() {
     await refreshState();
     renderAll();
     if (!S.demo && prior !== S.state.root) {
+      S.readOnce=S.exportedOnce=false;
       await setView('home');
     }
     loadHealth();
@@ -1984,7 +1993,10 @@ async function clearLocalData() {
         if (input.value.trim() !== 'DELETE') { toast('请输入 DELETE 再确认', 'warn'); return; }
         try {
           const res = await S.backend.clearData('DELETE');
-          if (!S.demo) studio.reset();
+          if (!S.demo) {
+            studio.reset();S.readOnce=S.exportedOnce=false;
+            try{for(const key of ['read','export'])localStorage.removeItem('folio.guide.'+S.state.root+'.'+key)}catch{}
+          }
           if (res && res.error) { toast(res.error, 'bad'); return; }
           closeModal();
           S.selected = null; S.detail = null; S.compareSel = []; S.compareResult = null; S.compareFor = '';
@@ -2062,40 +2074,73 @@ function askConfirm({ title, body, okText = '确定', cancelText = '取消' }) {
 }
 
 /* ---------- 五步引导 ---------- */
+function guideFlag(name,mark=false){
+  if(S.demo || !S.state?.root)return false;
+  try{
+    const key='folio.guide.'+S.state.root+'.'+name;
+    if(mark)localStorage.setItem(key,'1');
+    return localStorage.getItem(key)==='1'
+  }catch{return false}
+}
 function onboardSteps() {
-  const list = papers();
+  const list=papers(), written=list.some(p=>p.has_user_notes || p.has_summary_edit);
   return [
-    { done: list.some(hasDownload), title: '导入或取到一篇 PDF', desc: '拖进 PDF、导入 RIS 后补 PDF，或从知网勾选下载。' },
-    { done: list.some((p) => p.has_md), title: '转成 Markdown', desc: '工作台点 02「转 Markdown」，扫描件自动 OCR。' },
-    { done: list.some(hasSummary), title: '生成摘要并核对证据', desc: '点 04「摘要」，再到阅读页看每条引文的页码与「已核对 / 待核对」。' },
-    { done: list.some((p) => p.has_user_notes || p.has_summary_edit), title: '修订摘要或写一条笔记', desc: '阅读页「修订摘要」或底部「个人笔记」；也可以把引文「加入笔记」。' },
-    { done: list.some((p) => p.marks && p.marks.archive) || S.exportedOnce, title: '归档或导出', desc: '点 05「归档」写入 Obsidian / Zotero，或在阅读页导出 Markdown。' },
+    [list.some(hasDownload),'导入 PDF','把一篇论文拖进文献库。','去导入'],
+    [list.some(p=>p.has_md),'提取正文','点「转 Markdown」，扫描件也能识别。','去转换'],
+    [S.readOnce || written || (list.length && guideFlag('read')),'阅读原文','打开论文，切到「原文 Markdown」。','去阅读'],
+    [written,'记下想法','在「摘要与证据」底部写笔记并保存。','写笔记'],
+    [S.exportedOnce || (list.length && guideFlag('export')) || list.some(p=>p.marks?.archive),'导出笔记','点「导出 Markdown」，保存到电脑。','去导出'],
   ];
 }
 
 function renderOnboard() {
-  const steps = onboardSteps();
-  const done = steps.filter((s) => s.done).length;
-  $('navOnboard').textContent = `${done}/5`;
-  $('obCount').textContent = `${done} / 5`;
-  $('obFill').style.width = `${done * 20}%`;
-  $('obKicker').textContent = S.demo ? '第一次使用 · 示例模式' : '第一次使用';
-  $('obLead').textContent = S.demo ? '当前是示例模式：每一项按示例数据的状态打勾，用来熟悉流程；真实模式会按你库里的实际结果打勾。' : '每一项按真实状态自己打勾：你照着做，程序记账。做不完可以关掉，左侧「五步清单」随时还能看。';
-  $('obList').innerHTML = steps.map((s, i) => `<li class="ob-item ${s.done ? 'done' : ''}"><span class="ob-mark">${s.done ? '✓' : pad2(i + 1)}</span><div class="ob-text"><b>${esc(s.title)}</b><span>${esc(s.desc)}</span></div></li>`).join('');
-  $('obFinish').textContent = done === 5 ? '五步都跑过了，收工' : '先关掉，稍后继续';
+  const steps=onboardSteps(),done=steps.filter(step=>step[0]).length;
+  $('navOnboard').textContent=done+'/5';
+  $('obCount').textContent=done+' / 5';
+  $('obFill').style.width=done*20+'%';
+  $('obKicker').textContent=S.demo?'示例模式':'FOLIO　/　五步指南';
+  $('obLead').textContent=S.demo?'使用示例数据熟悉阅读流程。':'无需配置 API。稍后可从个人菜单重新打开。';
+  $('obList').innerHTML=steps.map(([ok,title,desc],i)=>
+    '<li class="ob-item '+(ok?'done':'')+'"><span class="ob-mark">'+(ok?'✓':pad2(i+1))+'</span><div class="ob-text"><b>'+title+'</b><span>'+desc+'</span></div></li>').join('');
+  const next=steps.findIndex(step=>!step[0]);
+  $('obFinish').textContent=next<0?'完成':steps[next][3];
+  $('obFinish').dataset.next=String(next);
+}
+
+async function continueGuide(){
+  const step=Number($('obFinish').dataset.next);
+  closeOnboard();
+  if(step<0)return;
+  const ready=papers().filter(p=>p.has_md);
+  const paper=ready.find(p=>p.slug===S.selected)||ready.find(p=>p.has_user_notes)||ready[0];
+  if(step<2||!paper){
+    await setView('dashboard');
+    const el=step===0?$('dropzone'):document.querySelector('[data-stage="convert"]');
+    el.scrollIntoView({block:'center'});el.focus();
+    return;
+  }
+  await flushNotes();
+  await openReader(paper.slug);
+  if(S.detail?.slug!==paper.slug)return;
+  if(step===2){document.querySelector('#rcTabs [data-tab="orig"]').click();return}
+  const el=step===3?$('rcNotes'):$('rcExportBtn');
+  if(el){el.scrollIntoView({block:'center'});el.focus()}
 }
 
 function openOnboard() {
   renderOnboard();
   $('onboard').hidden = false;
+  document.querySelector('.desktop').inert=true;
+  $('obFinish').focus({preventScroll:true});
   S.onboardSeen = true;
-  try { localStorage.setItem('folio_onboard_seen_v3', '1'); } catch (e) { /* 忽略隐私模式 */ }
+  try { localStorage.setItem(S.demo?'folio_demo_guide':'folio_onboard_seen_v3', '1'); } catch (e) { /* 忽略隐私模式 */ }
 }
 
 function closeOnboard() {
   $('onboard').hidden = true;
+  document.querySelector('.desktop').inert=false;
   S.onboardSeen = true;
-  try { localStorage.setItem('folio_onboard_seen_v3', '1'); } catch (e) { /* 忽略 */ }
+  try { localStorage.setItem(S.demo?'folio_demo_guide':'folio_onboard_seen_v3', '1'); } catch (e) { /* 忽略 */ }
 }
 
 /* ---------- 视图切换与总渲染 ---------- */
@@ -2243,6 +2288,7 @@ function bindEvents() {
     if (S.tab === b.dataset.tab) return;
     await flushNotes();
     S.tab = b.dataset.tab;
+    if(S.tab==='orig' && S.detail?.has_md){S.readOnce=true;guideFlag('read',true)}
     S.readerEdit = false;
     renderReader();
   }));
@@ -2282,7 +2328,7 @@ function bindEvents() {
 
   // 五步引导
   $('onboard').querySelectorAll('[data-close]').forEach((el) => el.addEventListener('click', closeOnboard));
-  $('obFinish').addEventListener('click', closeOnboard);
+  $('obFinish').addEventListener('click', continueGuide);
 
   // 模态关闭
   $('modal').querySelectorAll('[data-modal-close]').forEach((el) => el.addEventListener('click', closeModal));
@@ -2318,6 +2364,7 @@ function bindEvents() {
       if (S.view === 'guide') setView('dashboard');
       return;
     }
+    if (!S.demo && !$('prefsLayer').hidden) return;
     if (S.view === 'guide' && $('modal').hidden && $('onboard').hidden && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
       if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
       e.preventDefault();
@@ -2378,6 +2425,6 @@ function toggleTheme() {
   }
   loadHealth();
   let seen = false;
-  try { seen = !!localStorage.getItem('folio_onboard_seen_v3'); } catch (e) { seen = false; }
-  if (!seen && S.demo) setTimeout(openOnboard, 120);
+  try { seen = !!localStorage.getItem(S.demo?'folio_demo_guide':'folio_onboard_seen_v3'); } catch (e) { seen = false; }
+  if (!seen && (S.demo || !papers().length)) openOnboard();
 })();

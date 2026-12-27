@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import requests
 
-from . import cnki, history, research, dedupe, downloads, imports, llm, notes, obsidian, paths, settings, sources, stages
+from . import cnki, folders, history, research, dedupe, downloads, imports, llm, notes, obsidian, paths, settings, sources, stages
 from .archive import archive as archive_stage
 from .config import Config, load
 from .evidence import evidence_key
@@ -468,7 +468,7 @@ def build_export_zip(cfg: Config, state: State, slugs: list[str]) -> tuple[bytes
         for slug in slugs:
             if slug not in state.papers:
                 continue
-            name = notes.export_filename(state.papers.get(slug), slug)
+            name = notes.export_filename(state.papers.get(slug), slug, cfg)
             base, dot, ext = name.rpartition(".")
             serial = 2
             while name in used:
@@ -695,7 +695,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not picked:
                     return self._json({"error": "清单还是空的，没有可导出的题录"}, 400)
                 text = imports.export_records(picked, fmt)
-                name = imports.records_filename(picked, fmt, str(cfg.get("topic") or "Folio"))
+                name = imports.records_filename(picked, fmt, str(cfg.get("topic") or "Folio"), cfg)
                 ctype = "application/x-research-info-systems; charset=utf-8" if fmt == "ris" else "application/x-bibtex; charset=utf-8"
                 return self._send(
                     text.encode("utf-8"),
@@ -714,7 +714,7 @@ class Handler(BaseHTTPRequestHandler):
             if not slug or slug not in state.papers:
                 return self._json({"error": "找不到这篇文献"}, 404)
             text = notes.export_markdown(cfg, state, slug)
-            name = notes.export_filename(state.papers.get(slug), slug)
+            name = notes.export_filename(state.papers.get(slug), slug, cfg)
             return self._send(
                 text.encode("utf-8"),
                 200,
@@ -770,6 +770,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"started": JOB.start(name, runner), "job_id": JOB.id})
             finally:
                 history.gate.release()
+
+        if path == "/api/choose-folder":
+            host = self.headers.get("Host", "")
+            if (self.client_address[0] not in ("127.0.0.1", "::1")
+                    or host not in {f"{h}:{self.server.server_port}" for h in ("localhost", "127.0.0.1", "[::1]")}
+                    or self.headers.get("Origin") != "http://" + host
+                    or self.headers.get_content_type() != "application/json"):
+                return self._json({"error": "请在运行 Folio 的电脑上选择文件夹"}, 403)
+            try:
+                return self._json(folders.choose(data))
+            except (ValueError, RuntimeError) as exc:
+                return self._json({"error": str(exc)}, 400)
+            except (OSError, subprocess.SubprocessError):
+                return self._json({"error": "无法打开系统选择窗口，请重新选择或直接输入路径"}, 400)
 
         if path.startswith("/api/downloads/"):
             origin = self.headers.get("Origin")

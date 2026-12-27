@@ -169,7 +169,7 @@ function mountAccount(){
  document.body.insertAdjacentHTML('beforeend','<section hidden id="accountPanel" aria-label="个人菜单选项"></section><dialog id="identity" aria-labelledby="apTitle"></dialog>');
  const panel=$('accountPanel'),dlg=$('identity'),triggers=[$('profileToggle'),$('smallProfile')];
  let trigger=triggers[0],person=readLocal('profile',{name:'本机用户',photo:''});
- const icon=(p=person)=>'<span class="ap-avatar">'+(p.photo?.startsWith('data:image/jpeg;base64,')?'<img alt="" src="'+esc(p.photo)+'">':esc(Array.from(p.name.trim())[0]?.toUpperCase()||'F'))+'</span>';
+ const icon=(p=person)=>'<span class="ap-avatar">'+(p.photo?.startsWith('data:image/jpeg;base64,')?'<img alt="" src="'+esc(p.photo)+'">':'<span class="avatarLetter">'+esc(Array.from(p.name.trim().toUpperCase())[0]||'F')+'</span>')+'</span>';
  const info=()=>'<div class="ap-info"><strong>'+esc(person.name)+'</strong></div>';
  const item=(id,t,extra='')=>'<button type="button" class="ap-row" data-action="'+id+'">'+glyph(id)+t+extra+'</button>';
  const rule='<div class="ap-rule"></div>';
@@ -178,7 +178,7 @@ function mountAccount(){
   triggers[1].innerHTML=icon();
   panel.innerHTML='<button class="ap-row ap-edit" data-action="profile" aria-label="编辑个人资料">'+icon()+info()+'<small>编辑资料</small></button>'+rule+
     item('settings','偏好设置')+item('usage','API 用量')+item('health','环境体检')+rule+
-    item('guide','使用指南')+item('todo','五步清单','<small>'+$('navOnboard').textContent+'</small>');
+    item('guide','使用指南')+item('todo','五步指南','<small>'+$('navOnboard').textContent+'</small>');
  }
  function place(){
    if(panel.hidden)return;
@@ -259,15 +259,68 @@ function mountAccount(){
  });
  draw();
 }
+const levels={topic_category:'主题 / 分类',category_topic:'分类 / 主题',topic:'仅主题',category:'仅分类'};
+const ruleOptions={
+ filename:['文件名',{title_author:'题名在前',author_title:'第一作者在前',title:'仅题名'}],
+ separator:['分隔符',{'_':'下划线  _',' - ':'短横线  –',' ':'空格','·':'间隔号  ·'}],
+ obsidian:['Obsidian 目录',{...levels,flat:'直接存入指定目录'}],
+ zotero:['Zotero 分类',levels],
+ tags:['Zotero 标签',{both:'主题和分类',topic:'仅主题',category:'仅分类',none:'不加标签'}]
+};
+function readRules(){
+ return Object.fromEntries(Array.from(document.querySelectorAll('[data-rule]'),el=>[el.dataset.rule,el.value]))
+}
+function fillRules(values={}){
+ for(const el of document.querySelectorAll('[data-rule]')){
+  el.value=values[el.dataset.rule]??el.options[0].value;
+  if(el.selectedIndex<0)el.selectedIndex=0
+ }
+ previewRules()
+}
+function previewRules(){
+ const r=readRules();
+ document.querySelector('[data-rule=separator]').disabled=r.filename==='title';
+ const topic=$('setTopic').value.trim()||'研究主题',category='期刊',title='学习动机研究',author='林安';
+ const file=r.filename==='title'?title:(r.filename==='title_author'?[title,author]:[author,title]).join(r.separator);
+ function path(key){
+   const root=key==='zotero'&&S.settings?.collection_root||topic;
+   return r[key]==='flat'?[]:r[key].split('_').map(part=>part==='topic'?root:category)
+ }
+ const tags={both:topic+'、'+category,topic,category,none:'无'}[r.tags];
+ const rows=[['PDF',file+'.pdf'],['Obsidian',[$('setObsRoot').value.trim()||'文献库',...path('obsidian'),file+'.md'].join(' / ')],['Zotero',path('zotero').join(' / ')+'　·　标签 '+tags]];
+ $('rulePreview').innerHTML=rows.map(([key,value])=>'<div><span>'+key+'</span><span>'+esc(value)+'</span></div>').join('')
+}
 const prefTabs=[
  ['general','通用','M4 7h16M9 4v6M4 17h16m-5-3v6'],
  ['model','模型与 API','M7 3v4m10-4v4M6 7h12v4a6 6 0 0 1-12 0ZM12 17v4'],
  ['library','文献与翻译','M4 5v14M8 5v14M12 5v14m3-14 5 14'],
  ['connect','归档与同步','M10 14a5 5 0 0 0 7 .2l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 10a5 5 0 0 0-7-.2l-3 3a5 5 0 0 0 7 7l1.7-1.7'],
+ ['rules','命名与归档','M3 6h9l9 9-6 6-12-12zM7 9h.1'],
  ['data','数据管理','M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0'],
  ['health','环境体检','M2 12h5l3-8 4 16 3-8h5']
 ];
 let prefsOrigin,preferencesClosing=false;
+let pickerSession=0;
+function mountFolderChooser(id,label){
+ const field=$(id),group=field.closest('label'),row=document.createElement('div');
+ row.className='set-field pathField';
+ row.innerHTML='<label for="'+id+'">'+label+'</label><div class="pathLine"><button type="button" class="btn ghost sm" title="'+label+'">选择文件夹</button></div>';
+ group.replaceWith(row);row.lastElementChild.prepend(field);
+ const button=row.querySelector('button');
+ button.onclick=async()=>{
+   const session=pickerSession,original=field.value,vault=$('setVault').value;
+   button.disabled=true;button.textContent='选择中…';
+   try{
+     const result=await apiPost('/api/choose-folder',{field:id,current:original,vault});
+     if(result.cancelled||session!==pickerSession||$('prefsLayer').hidden)return;
+     if(field.value!==original||(id==='setObsRoot'&&vault!==$('setVault').value))return;
+     field.value=result.path;
+     field.dispatchEvent(new Event('input',{bubbles:true}));
+     field.focus();field.setSelectionRange(field.value.length,field.value.length);
+   }catch(e){if(session===pickerSession)toast(e.message,'warn')}
+   finally{button.disabled=false;button.textContent='选择文件夹'}
+ }
+}
 function buildPreferences(){
  const prefs=document.querySelector('.view[data-view="settings"]');
  const general=$('localOptions');const wrap=prefs.querySelector('.set-wrap'),card=wrap.querySelector('.set-card'),foot=card.querySelector('.set-foot');
@@ -296,7 +349,21 @@ function buildPreferences(){
  blocks.general.append(general);
  blocks.model.append(groups['模型与 API']);
  blocks.library.append(groups['文献库'],groups['摘要模板'],groups['翻译']);
- blocks.connect.append(groups.Zotero,groups.Obsidian,panels[2]);
+ blocks.connect.append(groups.Zotero,groups.Obsidian);
+ mountFolderChooser('setRoot','文献库目录');
+ mountFolderChooser('setVault','Obsidian 库路径');
+ mountFolderChooser('setObsRoot','库内目录（相对路径）');
+ blocks.rules.append(panels[2]);
+ panels[2].innerHTML='<div class="histSub"><p class="prefCaption">仅影响新文件和新归档，已有文件不会搬移。</p><button type="button" class="r-link" id="resetRules">恢复默认</button></div>'+
+  '<div class="set-grid ruleGrid">'+Object.entries(ruleOptions).map(([key,[label,choices]])=>
+   '<label class="set-field"><span>'+label+'</span><select class="field-select" data-rule="'+key+'">'+
+   Object.entries(choices).map(([value,text])=>'<option value="'+value+'">'+text+'</option>').join('')+'</select></label>').join('')+
+   '</div><div class="ruleExample"><b>归档预览</b><div id="rulePreview" aria-live="polite"></div></div><p class="set-note">适用于新入库的 PDF、导出的文件和新笔记。题名最多 80 字，缺少作者时只用题名。系统会处理非法字符和超长文件名。</p>';
+ $('resetRules').onclick=()=>{fillRules();updateSettingsDirty()};
+ for(const field of [...panels[2].querySelectorAll('select'),$('setTopic'),$('setObsRoot')]){
+   field.addEventListener('input',previewRules);
+   field.addEventListener('change',()=>{previewRules();updateSettingsDirty()})
+ }
  blocks.data.append(panels[1]);blocks.health.append(panels[0]);
  $('setTemplate').parentElement.querySelector('span').textContent='默认模板 · 适用于新生成的摘要';
  $('setTemplate').options[0].textContent='通用（问题、方法、结论、局限）';
@@ -337,7 +404,7 @@ function showPrefPage(tab){
     $('tab-'+id).setAttribute('aria-selected',String(active));$('tab-'+id).tabIndex=active?0:-1;
     $('pane-'+id).hidden=!active;
  }
- document.querySelector('#prefsBox .set-foot').hidden=!['model','library','connect'].includes(tab);
+ document.querySelector('#prefsBox .set-foot').hidden=!['model','library','connect','rules'].includes(tab);
  $('prefPanes').scrollTop=0;$('tab-'+tab).focus({preventScroll:true});
 }
 async function openPreferences(tab='general'){
@@ -347,7 +414,9 @@ async function openPreferences(tab='general'){
  document.querySelector('.desktop').inert=true;
  document.body.classList.add('prefsOpen');
  showPrefPage(tab);
- await loadSettings();renderHealth();if(!S.health)loadHealth()
+ $('prefPanes').inert=true;
+ try{await loadSettings();renderHealth();if(!S.health)loadHealth()}
+ finally{$('prefPanes').inert=false}
 }
 async function exitPreferences(){
  if(preferencesClosing)return;
@@ -358,7 +427,7 @@ async function exitPreferences(){
     if(!ok){$('exitPrefs').focus();return}
     renderSettings()
   }
-  $('prefsLayer').hidden=true;document.body.classList.remove('prefsOpen');
+  pickerSession++;$('prefsLayer').hidden=true;document.body.classList.remove('prefsOpen');
   document.querySelector('.desktop').inert=false;
   const back=prefsOrigin?.getClientRects().length?prefsOrigin:$(innerWidth>900?'profileToggle':'smallProfile');
   back.focus({preventScroll:true});
@@ -367,7 +436,7 @@ async function exitPreferences(){
 function mount(){
  mountAccount();mountSpace();buildPreferences();
 }
-return {mount,reset,updateSidebar:renderFolders,openPreferences,initialPage,shouldSend,syncFolders,refreshFolders,historyHeading,moveDialog,
+return {mount,reset,fillRules,readRules,updateSidebar:renderFolders,openPreferences,initialPage,shouldSend,syncFolders,refreshFolders,historyHeading,moveDialog,
   get folder(){return nowProject},set folder(id){nowProject=id;renderFolders()},
   get name(){return folderName(nowProject)}, get filter(){return selectedHistory},
   clearFilter(){selectedHistory='';renderFolders()},

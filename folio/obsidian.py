@@ -21,7 +21,7 @@ import yaml
 
 from . import notes
 from .config import Config
-from .util import display_stem
+from . import rules
 
 MARK_START = "<!-- folio:managed:start -->"
 MARK_END = "<!-- folio:managed:end -->"
@@ -65,13 +65,35 @@ def vault_target(cfg: Config, category: str) -> Path:
     if not vault.is_dir():
         raise ValueError(f"Obsidian vault 路径不存在：{vault}（在 config.toml 的 [obsidian] vault 里改成你的库路径）")
     root = str(cfg.get("obsidian.root", "文献库"))
-    return vault / root / cfg.topic / category
+    parts = rules.parts(cfg, "obsidian", category)
+    target = (vault / root).joinpath(*parts)
+    if not target.resolve().is_relative_to(vault.resolve()):
+        raise ValueError("归档路径必须位于当前 Obsidian 库内")
+    return target
 
 
 def note_path(cfg: Config, slug: str, paper: dict) -> Path:
     folder = vault_target(cfg, paper.get("category") or "其他")
-    stem = display_stem(paper.get("title") or slug, paper.get("author") or "")
-    return folder / f"{stem}.md"
+    vault = cfg.path_value("obsidian.vault").resolve()
+    previous = notes.vault_state(cfg, slug).get("path") or paper.get("note_path")
+    if previous:
+        old = Path(previous)
+        if old.suffix == ".md" and old.is_file() and old.resolve().is_relative_to(vault):
+            return old
+    stem = rules.stem(cfg, paper.get("title") or slug, paper.get("author") or "")
+    candidate = folder / f"{stem}.md"
+    serial = 1
+    while candidate.exists():
+        if not candidate.resolve().is_relative_to(vault):
+            raise ValueError("笔记路径超出当前 Obsidian 库")
+        meta, _ = _split_front(candidate.read_text(encoding="utf-8"))
+        if meta.get("folio_slug") in (None, slug):
+            return candidate
+        serial += 1
+        candidate = folder / f"{stem}-{serial}.md"
+    if not candidate.resolve().is_relative_to(vault):
+        raise ValueError("笔记路径超出当前 Obsidian 库")
+    return candidate
 
 
 def split_managed(body: str) -> tuple[str, str, str] | None:
@@ -236,8 +258,8 @@ def sync_note(
 ) -> dict:
     """同步 Obsidian 笔记。返回写入结果与冲突信息（不抛异常，除非 policy=abort 且有冲突）。"""
     policy = policy if policy in ("merge", "overwrite", "abort") else "merge"
-    folder = vault_target(cfg, paper.get("category") or "其他")
     path = note_path(cfg, slug, paper)
+    folder = path.parent
     existing_text = path.read_text(encoding="utf-8") if path.exists() else None
     info = _analyze_existing(cfg, slug, existing_text) if existing_text is not None else {
         "meta": {}, "body": "", "external_edit": False, "legacy": False, "preserved": "", "reason": "",
@@ -251,6 +273,8 @@ def sync_note(
             attach = folder / "附件"
             attach.mkdir(parents=True, exist_ok=True)
             target = attach / Path(pdf).name
+            if not attach.resolve().is_relative_to(cfg.path_value("obsidian.vault").resolve()):
+                raise ValueError("附件目录超出当前 Obsidian 库")
             if not target.exists():
                 shutil.copyfile(pdf, target)
             pdf_link = str(target.relative_to(folder))

@@ -222,7 +222,6 @@ table.matrix .col-paper { min-width: 150px; font-weight: 600; color: var(--ink);
   .stage .stage-name { grid-column: 2; grid-row: 1; margin-top: 0; }
   .stage .stage-hint { grid-column: 2; grid-row: 2; white-space: normal; }
   .stage .stage-foot { grid-column: 2 / 4; grid-row: 3; margin-top: 2px; }
-  .stage .stage-go { display: none; }
   .row { grid-template-columns: 18px minmax(0, 1fr) auto; padding: 10px 12px; gap: 9px; }
   .row-idx, .row .dots, .row-time { display: none; }
   .row-title { white-space: normal; }
