@@ -37,6 +37,40 @@ class ResearchTests(unittest.TestCase):
     def api(self, op, **data):
         return research.dispatch(self.cfg, self.state, op, data)
 
+    def test_folder_isolation_cache_and_followup(self):
+        args = dict(question="研究方法", slugs=self.keys)
+        first = self.api("ask", **args)
+        key = self.api("create_folder", name=" 课程研究 ")["id"]
+        second = self.api("ask", folder=key, **args)
+        self.assertNotEqual(first["id"], second["id"])
+        self.assertEqual(self.api("ask", folder=key, **args)["id"], second["id"])
+        self.api("rename_folder", id=key, name="读书会")
+        self.api("move", id=first["id"], folder=key)
+        self.assertEqual(self.api("list")["folders"], [{"id": key, "name": "读书会", "count": 2}])
+        self.api("move", id=second["id"], folder="")
+        self.assertEqual(self.api("ask", **args)["id"], second["id"])
+        continued = self.api("ask", id=first["id"], question="追问", updated=first["updated"])
+        self.assertEqual(continued["folder"], key)
+        self.assertEqual(len(continued["body"]["turns"]), 2)
+        self.api("delete", id=first["id"])
+        self.assertEqual(self.api("folders")["folders"][0]["count"], 0)
+        history.clear(self.cfg)
+        self.assertEqual(self.api("list"), {"items": [], "folders": []})
+
+    def test_folder_input_and_separate_libraries(self):
+        key = self.api("create_folder", name="Paper")["id"]
+        for name in ("paper", "  ", "a"*43, None):
+            with self.assertRaises(ValueError):
+                self.api("create_folder", name=name)
+        with tempfile.TemporaryDirectory() as other:
+            cfg = make_cfg(Path(other))
+            self.assertEqual(history.folders(cfg), [])
+            with self.assertRaises(ValueError):
+                research.ask(cfg, State.load(cfg.state_path), dict(question="问题", folder=key))
+        with self.assertRaises(ValueError):
+            self.api("ask", slugs=self.keys, question="问题", folder="missing")
+        self.post.assert_not_called()
+
     def test_qa_restart_and_followup(self):
         result = self.api("ask", question="论文结论", slugs=self.keys)
         self.state = State.load(self.cfg.state_path)

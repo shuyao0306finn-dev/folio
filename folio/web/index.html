@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="research.css">
+<link rel="stylesheet" href="workspace.css">
 </head>
 <body>
 <div class="desktop">
@@ -149,6 +150,7 @@
                 <h3>文献清单</h3>
                 <span class="lib-count" id="tableHint">0 篇</span>
                 <div class="lib-tools">
+                  <button class="btn ghost sm" id="askSelected" type="button" hidden>提问所选</button>
                   <button class="btn ghost sm" id="btnCompareSelected" type="button" hidden>对比所选</button>
                   <button class="btn ghost sm" id="btnFailed" type="button" hidden>只看失败</button>
                   <label class="search">
@@ -497,6 +499,7 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script src="demo.js"></script>
 <script src="downloads.js"></script>
+<script src="workspace.js"></script>
 <script src="research.js"></script>
 <script src="app.js"></script>
 </body>

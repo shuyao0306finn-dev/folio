@@ -18,16 +18,13 @@ OUT = ROOT.parent / "设计预览" / "Folio-交互原型.html"
 
 def build() -> Path:
     html = (WEB / "index.html").read_text(encoding="utf-8")
-    css = (WEB / "style.css").read_text(encoding="utf-8") + "\n" + (WEB / "app.css").read_text(encoding="utf-8")
-    demo_js = (WEB / "demo.js").read_text(encoding="utf-8").replace("</script", "<\\/script")
-    app_js = (WEB / "app.js").read_text(encoding="utf-8").replace("</script", "<\\/script")
-
-    html = html.replace('<link rel="stylesheet" href="style.css">', "<style>\n" + css + "\n</style>")
-    html = html.replace('<link rel="stylesheet" href="app.css">', "")
-    html = html.replace(
-        '<script src="demo.js"></script>\n<script src="app.js"></script>',
-        "<script>window.__FOLIO_FORCE_DEMO__ = true;</script>\n<script>\n" + demo_js + "\n</script>\n<script>\n" + app_js + "\n</script>",
-    )
+    for name in ("style", "app", "research", "workspace"):
+        css = (WEB / f"{name}.css").read_text(encoding="utf-8")
+        html = html.replace(f'<link rel="stylesheet" href="{name}.css">', f"<style>\n{css}\n</style>")
+    html = html.replace("<head>", "<head><script>window.__FOLIO_FORCE_DEMO__ = true;</script>", 1)
+    for name in ("demo", "downloads", "workspace", "research", "app"):
+        js = (WEB / f"{name}.js").read_text(encoding="utf-8").replace("</script", "<\\/script")
+        html = html.replace(f'<script src="{name}.js"></script>', f"<script>\n{js}\n</script>")
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(html, encoding="utf-8")
     return OUT

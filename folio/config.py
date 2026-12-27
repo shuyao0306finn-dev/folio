@@ -13,6 +13,9 @@ from .util import display_stem
 BUNDLE_ROOT = paths.bundle_root()
 
 
+MD_SUFFIX = {"md": ".md", "zh": ".zh.md", "summary": ".summary.md"}
+
+
 class ConfigError(RuntimeError):
     pass
 
@@ -89,13 +92,21 @@ class Config:
 
     def md_path(self, slug: str, paper: dict | None = None, kind: str = "md", fresh: bool = False) -> Path:
         """md 文件路径：新名字是「题名_第一作者」，旧库里的 {slug}.md 继续认。"""
-        suffix = {"md": ".md", "zh": ".zh.md", "summary": ".summary.md"}[kind]
+        suffix = MD_SUFFIX[kind]
         stem = display_stem((paper or {}).get("title") or slug, (paper or {}).get("author") or "")
         new = self.md_dir / f"{stem}{suffix}"
         if fresh or new.exists() or not paper:
             return new
         old = self.md_dir / f"{slug}{suffix}"
         return old if old.exists() else new
+
+    def cleanup_legacy(self, slug: str, kind: str, target: Path) -> None:
+        # On case-insensitive or Unicode-normalizing volumes two spellings can
+        # reference the same file. Only remove a distinct legacy artifact.
+        suffix = MD_SUFFIX[kind]
+        legacy = self.md_dir / f"{slug}{suffix}"
+        if legacy.is_file() and not legacy.samefile(target):
+            legacy.unlink(missing_ok=True)
 
     @property
     def meta_dir(self) -> Path:

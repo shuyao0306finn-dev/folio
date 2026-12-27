@@ -110,6 +110,9 @@ def ask(cfg, state, data):
     old = history.get(cfg, key) if key else None
     if old and old["kind"] != "qa":
         raise ValueError("请从论文问答记录继续")
+    folder = old["folder"] if old else data.get("folder", "")
+    with history.connect(cfg) as db:
+        history.check_folder(db, folder)
     keys = [p["slug"] for p in old["papers"]] if old else data.get("slugs")
     refs, originals = sources(cfg, state, keys)
     model = llm.model_name(cfg)
@@ -120,7 +123,7 @@ def ask(cfg, state, data):
     signature = history.digest([refs, engine, question])
     if not data.get("force"):
         if not old:
-            match = history.previous(cfg, "qa", signature)
+            match = history.previous(cfg, "qa", signature, folder)
             if match:
                 return dict(match, cached=True)
         elif thread and thread[-1]["question"] == question and thread[-1].get("engine") == engine:
@@ -172,7 +175,7 @@ def ask(cfg, state, data):
                 inference=str(reply.get("inference") or ""), evidence=quotes, model=model,
                 engine=engine, at=history.now())
     return history.save(cfg, "qa", question[:70], model, refs, {"turns": thread + [turn]},
-                        old["fingerprint"] if old else signature, replace=old)
+                        old["fingerprint"] if old else signature, replace=old, folder=folder)
 
 
 def markdown(record):
@@ -241,7 +244,9 @@ def dispatch(cfg, state, action, data):
             raise ValueError("请填写 1 至 2000 字的检索问题")
         return retrieval.shortlist(cfg, state, query)
     if action == "list":
-        return {"items": history.records(cfg, str(data.get("q") or ""), str(data.get("kind") or ""))}
+        return {"folders": history.folders(cfg), "items": history.records(cfg, str(data.get("q") or ""), str(data.get("kind") or ""))}
+    if action == "folders":
+        return {"folders": history.folders(cfg)}
     if action == "read":
         item = history.get(cfg, key)
         return dict(item, changed=changed(cfg, state, item))
@@ -256,6 +261,12 @@ def dispatch(cfg, state, action, data):
             return compare_selected(cfg, state, data.get("slugs"), data.get("force"))
         if action == "ask":
             return ask(cfg, state, data)
+        if action == "create_folder":
+            return history.edit_folder(cfg, data.get("name"))
+        if action == "rename_folder":
+            return history.edit_folder(cfg, data.get("name"), key)
+        if action == "move":
+            return history.move(cfg, key, data.get("folder"))
         if action == "rename":
             return history.rename(cfg, key, str(data.get("title") or ""))
         if action == "delete":

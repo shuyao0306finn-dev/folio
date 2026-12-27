@@ -206,9 +206,7 @@ def translate(cfg: Config, state: State, slugs: list[str] | None = None, force: 
                 history.snapshot(cfg, slug, paper, "translation", old.read_text(encoding="utf-8"), "旧版本", legacy=True)
             target.write_text("\n\n".join(translated) + "\n", encoding="utf-8")
             history.snapshot(cfg, slug, paper, "translation", target.read_text(encoding="utf-8"), getattr(llm, "model", ""))
-            legacy = cfg.md_dir / f"{slug}.zh.md"
-            if legacy != target and legacy.exists():
-                legacy.unlink(missing_ok=True)
+            cfg.cleanup_legacy(slug, "zh", target)
         except Exception as exc:  # 单篇失败只标原因，继续下一篇
             state.mark(slug, "translate", ok=False, error=reason(exc))
             stats["failed"] += 1

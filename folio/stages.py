@@ -54,7 +54,7 @@ def convert(cfg: Config, state: State, slugs: list[str] | None = None, force: bo
             break
         if paper is None:
             continue
-        if state.done(slug, "convert") and not force:
+        if state.done(slug, "convert") and not force and cfg.md_path(slug, paper).is_file():
             stats["skipped"] += 1
             continue
         raw = paper.get("pdf_path")
@@ -76,9 +76,7 @@ def convert(cfg: Config, state: State, slugs: list[str] | None = None, force: bo
             )
             target = cfg.md_path(slug, paper, "md", fresh=True)
             target.write_text(markdown, encoding="utf-8")
-            legacy = cfg.md_dir / f"{slug}.md"
-            if legacy != target and legacy.exists():
-                legacy.unlink(missing_ok=True)
+            cfg.cleanup_legacy(slug, "md", target)
         except (ConvertError, ValueError, OSError) as exc:
             state.mark(slug, "convert", ok=False, error=reason(exc))
             stats["failed"] += 1

@@ -1,6 +1,6 @@
 /* 本机研究工作台。历史在服务端按文献库隔离，浏览器只保留当前草稿。 */
 const studio = (() => {
-  const labels = {home:'工作台',dashboard:'文献库',qa:'论文问答',compare:'横向对比',history:'研究历史',usage:'API 用量'};
+  const labels = {home:'研究工作台',dashboard:'文献库',qa:'论文问答',compare:'横向对比',history:'研究历史',usage:'API 用量'};
   const kinds = {qa:'论文问答',compare:'横向对比',summary:'论文摘要',translation:'全文翻译'};
   const paths = ['M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z','M4 4v16m5-16v16m5-16 6 16','M20 14a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4zM8 9h8m-8 4h4','M4 6h6v13H4zM14 4h6v13h-6z','M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2','M3 19h18M6 15v-4m6 4V5m6 10V9'];
   const call = (op,data={}) => apiPost('/api/research/'+op,{...data,library:S.state.root});
@@ -15,6 +15,7 @@ const studio = (() => {
   const modelLabel = name => /^ep-[0-9]+-/.test(name||'')?'自定义端点':name;
   const display = r => `<span class="r-meta">${kinds[r.kind]}　·　${date(r.updated)}　·　${esc(modelLabel(r.model))}</span>`;
   function reset(){
+    workspace.reset();
     picked=[]; current=null; detail=null; draft=''; search=''; kind=''; seq++;
     S.compareSel=[]; S.compareResult=null; S.compareFor=''; S.selected=null; S.detail=null;
     for (const id of ['rHome','rHistory','rQa','rUsage']) $(id).replaceChildren();
@@ -31,14 +32,22 @@ const studio = (() => {
     old.querySelector('[data-view="dashboard"]').remove();
     old.hidden=true; old.removeAttribute('id');
     const bar=document.createElement('nav'); bar.id='navMain'; bar.className='nav';
-    bar.innerHTML=nav.slice(0,4).join('')+'<div class="nav-label">个人空间</div>'+nav.slice(4).join('');
+    bar.setAttribute('aria-label','主导航');
+    const main=[nav[0],nav[1],nav[3],nav[4]].join('');
+    bar.innerHTML=main;
     old.before(bar);
-    $('bottomNav').innerHTML=nav.join('');
-    bar.querySelector('[data-view=history]').addEventListener('click',()=>{detail=null;});
-    $('bottomNav').querySelector('[data-view=history]').addEventListener('click',()=>{detail=null;});
+    $('bottomNav').innerHTML=main;
+    bar.querySelector('[data-view=history]').addEventListener('click',()=>{workspace.clearFilter();detail=null;kind=search='';});
+    $('bottomNav').querySelector('[data-view=history]').addEventListener('click',()=>{workspace.clearFilter();detail=null;kind=search='';});
     $('setSub').insertAdjacentHTML('afterend','<div class="r-flex r-wrap r-help">'+go('guide','使用指南')+action('onboard','五步清单','','r-link')+'</div>');
     $('rSave').onclick=async()=>{ $('rSave').disabled=true; try{await saveSettings();}finally{$('rSave').disabled=false;} };
     $('rAgain').onclick=async()=>{if(await askConfirm({title:'重新分析',body:'将保留原记录并再次调用模型，可能产生费用。',okText:'继续分析'})) runCompare(true);};
+    $('askSelected').onclick=()=>{
+      if(sending)return toast('请等待本轮回答完成','warn');
+      if(S.compareSel.length>20 || S.compareSel.some(slug=>!bySlug(slug)?.has_md))
+        return toast('请选择最多 20 篇已转换正文的文献','warn');
+      current=null;draft='';picked=[...S.compareSel];workspace.folder='';setView('qa');
+    };
     $('rAskReader').onclick=()=>startPaper(S.selected);
     $('rApi').insertAdjacentHTML('afterbegin','<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 7h16M4 17h16M9 4v6m6 4v6"/></svg>');
     $('setSave').textContent='保存所有设置';
@@ -54,7 +63,7 @@ const studio = (() => {
       if(e.target.id==='rFind'){search=e.target.value; clearTimeout(timer); timer=setTimeout(()=>list().catch(err),180);}
     });
     document.addEventListener('keydown',e=>{
-      if(e.target.matches('.r-question') && e.key==='Enter' && (e.metaKey||e.ctrlKey)) {
+      if(e.target.matches('.r-question') && workspace.shouldSend(e)) {
         e.preventDefault(); ask().catch(err);
       }
     });
@@ -65,11 +74,23 @@ const studio = (() => {
   function row(r,i){
     return action('open',`<span class="r-no">${pad2(i+1)}</span><span><b>${esc(r.title)}</b>${display(r)}</span>`,r.id,'r-row');
   }
+  async function begin(id){
+    if(sending)return toast('请等待本轮回答完成','warn');
+    current=null;draft='';picked=[];workspace.folder=id;
+    await setView('home');
+    $('rHome').querySelector('textarea')?.focus({preventScroll:true});
+  }
+  function browse(){
+    detail=null;kind=search='';
+    return setView('history');
+  }
   function compose(){
     const count=current?current.papers.length:picked.length;
     const label=current?'本轮 '+count+' 篇':count?'已选 '+count+' 篇':'选择文献';
-    return `<div class="r-box"><textarea class="r-question" maxlength="2000" aria-label="研究问题" placeholder="${current?'继续追问…':'基于所选论文，提出一个研究问题…'}" ${sending?'disabled':''}>${esc(draft)}</textarea>
-      <div class="r-flex">${action(current?'scope':'pick',icons(1)+label)}<span class="r-grow"></span>
+    const refs=current?current.papers:picked.map(bySlug).filter(Boolean);
+    const chips=refs.map(p=>action('pick',esc(p.title),p.slug,'sourceChip')).join('');
+    return `<div class="r-box">${chips?'<div class="sourceLine">'+chips+'</div>':''}<textarea class="r-question" maxlength="2000" aria-label="研究问题" placeholder="${current?'继续追问…':'基于所选论文，提出一个研究问题…'}" ${sending?'disabled':''}>${esc(draft)}</textarea>
+      <div class="r-flex r-wrap">${action('pick',icons(1)+label)}${action('lookup','全库检索','','r-link')}<span class="r-grow"></span>
       ${action('scope',current?'正文片段与最近 4 轮':'发送范围 · 所选正文片段','','r-link r-muted')}
       <button type="button" data-studio="ask" class="r-primary" ${sending?'disabled':''}>${sending?'回答中…':'提问　→'}</button></div></div>`;
   }
@@ -82,7 +103,13 @@ const studio = (() => {
       ${docs.map(paperRow).join('')||'<p>导入 PDF 或从学术网站获取文献，转换正文后即可开始提问。</p>'+go('dashboard','添加文献　→','r-btn')}</div>
       <div><div class="r-head"><h2>继续研究</h2>${go('history','全部记录　→')}</div><div id="rRecent">正在加载…</div></div></div>`;
     const data=await call('list');
-    if(token===seq) $('rRecent').innerHTML=data.items.slice(0,3).map(row).join('')||'<p>完成问答、摘要、翻译或对比后，可在这里继续。</p>';
+    if(token!==seq)return;
+    workspace.syncFolders(data.folders);
+    if(workspace.folder){
+      $('rHome').querySelector('h1').textContent=workspace.name;
+      $('rHome').querySelector('.r-k').textContent='研究文件夹';
+    }
+    $('rRecent').innerHTML=data.items.filter(r=>!workspace.folder||r.folder===workspace.folder).slice(0,3).map(row).join('')||'<p>完成问答、摘要、翻译或对比后，可在这里继续。</p>';
   }
   function picker(){
     const body=document.createElement('div');
@@ -94,8 +121,40 @@ const studio = (() => {
       {label:'确认选择',kind:'primary',onClick:()=>{
         const ids=[...body.querySelectorAll('input:checked')].map(el=>el.value);
         if(ids.length>20) return toast('最多选择 20 篇','warn');
-        picked=ids; current=null; closeModal(); enter(S.view);
+        closeModal();
+        if(current && ids.length===picked.length && ids.every(id=>picked.includes(id)))return;
+        picked=ids; current=null; enter(S.view);
       }}]});
+  }
+  function lookup(){
+    const body=document.createElement('div');
+    body.innerHTML='<p>在本机检索已转换的正文。勾选后会替换本次选文，点击提问才会发送给模型。已有问答会保留。</p>'+
+      '<form class="r-flex"><input type="search" aria-label="检索关键词" class="input" maxlength="2000" required placeholder="关键词或问题"><button class="btn ghost sm">检索</button></form><div aria-live="polite"></div>';
+    const form=body.querySelector('form'),query=form.querySelector('input'),results=form.nextElementSibling;
+    query.value=draft;
+    const start=root;
+    let serial=0;
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      const run=++serial;
+      results.textContent='正在检索…';
+      try{
+        const data=await call('search',{question:query.value});
+        if(run!==serial||start!==root)return;
+        results.innerHTML='<p>检索 '+data.scanned+' 篇 · 跳过 '+data.skipped+' 篇 · 匹配 '+data.matched+' 篇'+(data.matched>20?'，显示前 20 篇':'')+'</p>'+
+          data.items.map(p=>'<label class="lookupHit"><input type="checkbox" value="'+esc(p.slug)+'"><span><b>'+esc(p.title)+'</b>'+
+            '<span class="r-meta">'+(p.page?'第 '+Number(p.page)+' 页 · ':'')+esc(p.snippet)+'</span></span></label>').join('');
+      }catch(error){if(run===serial)results.textContent=error.message}
+    };
+    query.oninput=()=>{serial++;results.replaceChildren()};
+    openModal({title:'全库检索',body,foot:[{label:'取消',onClick:closeModal},{label:'使用勾选文献',kind:'primary',onClick:()=>{
+      const ids=Array.from(results.querySelectorAll('input:checked'),b=>b.value);
+      if(!ids.length)return toast('请先勾选文献','warn');
+      if(start!==root)return closeModal();
+      picked=ids;current=null;closeModal();enter(S.view);
+    }}]});
+    query.focus();
+    if(draft.trim())form.requestSubmit();
   }
   function scope(){
     const titles=current?current.papers:picked.map(bySlug).filter(Boolean);
@@ -107,19 +166,23 @@ const studio = (() => {
       ${action('rename','重命名',r.id,'r-link')}${action('delete','删除',r.id,'r-link')}</div>`;
   }
   function turnHtml(t,r){
-    return `<div class="r-q">${esc(t.question)}</div><div class="r-k">FOLIO　/　${esc(modelLabel(t.model))}</div>
+    const answer=mdToHtml(t.answer).replace(/【([0-9]+)】/g,(text,n)=>
+      !r.changed && t.evidence.some(e=>e.index===Number(n)&&e.match_kind==='exact') ?
+        action('cite',n,n,'citation') : text);
+    return `<section class="turn"><div class="r-q">${esc(t.question)}</div><div class="r-k">FOLIO　/　${esc(modelLabel(t.model))}</div>
       <div class="r-meta">${date(t.at)} · ${t.partial?'选取部分原文片段':'已纳入所选正文'}</div>
-      <div class="r-text">${mdToHtml(t.answer)}</div>
+      <div class="r-text">${answer}</div>
+      ${t.citation_changes?.length?'<p class="r-meta">已根据原文匹配调整引用编号，无法确认的引文已标记。</p>':''}
       ${t.evidence.map(e=>{
         const name=r.papers.find(p=>p.slug===e.slug)?.title||e.slug;
         const label=e.match_kind==='exact'?'原文匹配 · 待人工确认':e.match_kind==='similar'?'相似候选 · 待核对':'未定位 · 待核对';
-        return `<div class="r-quote">“${esc(e.quote)}”<div>${action('pdf',esc(name)+(e.page?' · 第 '+Number(e.page)+' 页':'')+' ↗',JSON.stringify([e.slug,e.page]),'r-link')}</div><span class="r-meta">${label}</span></div>`;
+        return `<div class="r-quote" tabindex="-1" data-quote="${Number(e.index)}">“${esc(e.quote)}”<div>${r.changed?esc(name)+' · 历史版本':action('pdf',esc(name)+(e.page?' · 第 '+Number(e.page)+' 页':'')+' ↗',JSON.stringify([e.slug,e.page]),'r-link')}</div><span class="r-meta">${r.changed?'原文已变化':label}</span></div>`;
       }).join('')||'<p class="r-warn">未提供可定位引文，请核对原文。</p>'}
-      ${t.inference?'<div class="r-infer"><b>推断</b>　'+esc(t.inference)+'</div>':''}`;
+      ${t.inference?'<div class="r-infer"><b>推断</b>　'+esc(t.inference)+'</div>':''}</section>`;
   }
   function qa(){
     const refs=current?current.papers:picked.map(bySlug).filter(Boolean);
-    $('rQa').innerHTML=`<div class="r-flex">${title('qa')}<span class="r-grow"></span>${action('new','新问答 ＋')}</div>
+    $('rQa').innerHTML=`<div class="r-flex">${go('home','← 研究首页')}${go('history','继续其他研究')}<span class="r-grow"></span>${action('new','新问答 ＋')}</div>
       <div class="r-cols r-answer"><div>${current?(current.title===current.body.turns[0].question?'':'<h2>'+esc(current.title)+'</h2>')+current.body.turns.map(t=>turnHtml(t,current)).join(''):''}
       ${current?.changed?'<p class="r-warn">原文已变化或被移除。历史引文对应旧版，请新建问答。</p>':compose()}
       ${current?'':suggestions()}</div>
@@ -134,7 +197,7 @@ const studio = (() => {
     const start=root, id=current?.id;
     const force = Boolean(current && current.body.turns.at(-1)?.question===draft.trim());
     if(force && !await askConfirm({title:'上次已经问过这个问题',body:'可以直接阅读上一条回答，或再调用一次模型生成新回答。',okText:'再次调用',cancelText:'查看原回答'})) return;
-    const payload={question:draft.trim(),slugs:picked,id,updated:current?.updated,force};
+    const payload={question:draft.trim(),slugs:picked,folder:workspace.folder,id,updated:current?.updated,force};
     sending=true;
     document.querySelectorAll('.r-question,[data-studio=ask]').forEach(b=>b.disabled=true);
     const send=document.querySelector('.active [data-studio=ask]');
@@ -142,6 +205,8 @@ const studio = (() => {
     try{
       const result=await call('ask',payload);
       if(start!==root) return;
+      workspace.remember(result.id);
+      workspace.refreshFolders().catch(err);
       if(payload.question===draft.trim()) draft='';
       toast(result.cached?'已打开上次问答，未调用模型':'回答已保存至研究历史','ok');
       if(['qa','home'].includes(S.view)&&current?.id===id) { current=result; await setView('qa'); }
@@ -156,11 +221,16 @@ const studio = (() => {
     const token=++seq;
     const data=await call('list',{q:search,kind});
     if(token!==seq||!$('rList')) return;
-    $('rList').innerHTML=data.items.map(row).join('')||'<p>没有符合条件的记录。</p>';
+    workspace.syncFolders(data.folders);
+    workspace.historyHeading();
+    const items=data.items.filter(r=>!workspace.filter||workspace.filter===r.folder);
+    if(workspace.byName) items.sort((a,b)=>a.title.localeCompare(b.title,'zh'));
+    $('rList').innerHTML=items.map((r,i)=>'<div class="historyRow">'+row(r,i)+'<button type="button" class="moveRecord" title="移动到文件夹">移动</button></div>').join('')||'<p>没有符合条件的记录。</p>';
+    $('rList').querySelectorAll('.moveRecord').forEach((b,i)=>b.onclick=()=>workspace.moveDialog(items[i]));
   }
   async function archive(){
     if(!detail){
-      $('rHistory').innerHTML=title('history')+`<input id="rFind" type="search" aria-label="搜索研究历史" class="input" placeholder="搜索标题、论文、问答内容或模型…" value="${esc(search)}"><div class="r-flex r-wrap r-suggest">${Object.entries({'':'全部',...kinds}).map(([k,v])=>action('filter',v,k,'r-pill '+(kind===k?'selected':''))).join('')}</div><div id="rList"></div>`;
+      $('rHistory').innerHTML=`<div id="folderHeading"></div><input id="rFind" type="search" aria-label="搜索研究历史" class="input" placeholder="搜索标题、论文、问答内容或模型…" value="${esc(search)}"><div class="r-flex r-wrap r-suggest">${Object.entries({'':'全部',...kinds}).map(([k,v])=>action('filter',v,k,'r-pill '+(kind===k?'selected':''))).join('')}</div><div id="rList"></div>`;
       return list();
     }
     const r=detail;
@@ -194,6 +264,7 @@ const studio = (() => {
     const r=await call('read',{id});
     if(start!==root) return;
     if(r.kind==='qa'){
+      workspace.folder=r.folder; workspace.remember(r.id);
       current=r; picked=r.papers.map(p=>p.slug); draft=''; await setView('qa');
     }else{
       detail=r; await setView('history');
@@ -202,18 +273,24 @@ const studio = (() => {
   async function startPaper(slug){
     if(sending) return toast('请先等本轮回答结束','warn');
     if(!bySlug(slug)?.has_md) return toast('请先在文献库将论文转为 Markdown','warn');
-    current=null; picked=[slug]; draft=''; await setView('qa');
+    workspace.folder='';current=null; picked=[slug]; draft=''; await setView('qa');
   }
   async function handle(act,val,button){
     if(sending && ['new','open','pick','suggest','delete','rename'].includes(act)) return toast('请先等本轮回答结束','warn');
     if(act==='go'){
       if(button.closest('#modal')) closeModal();
-      if(val==='history') detail=null;
+      if(val==='history'){workspace.clearFilter();detail=null;search=kind='';}
       return setView(val);
     }
     if(act==='onboard') return openOnboard();
     if(act==='paper') return openReader(val);
+    if(act==='lookup')return sending?toast('请等待本轮回答完成','warn'):lookup();
     if(act==='scope') return scope();
+    if(act==='cite'){
+      const quote=button.closest('.r-text').parentNode.querySelector('[data-quote="'+Number(val)+'"]');
+      if(quote){quote.scrollIntoView({block:'center'});quote.focus({preventScroll:true});}
+      return;
+    }
     if(act==='pick') return picker();
     if(act==='ask') return ask();
     if(act==='new'){current=null;draft='';picked=picked.filter(s=>bySlug(s)?.has_md);return qa();}
@@ -244,7 +321,7 @@ const studio = (() => {
       return downloadText('Folio-'+kinds[r.kind]+'-'+val.slice(0,8)+'.md',response.markdown);
     }
     if(act==='vault'){
-      if(!S.state.obsidian||!S.state.vault){toast('请先配置并启用 Obsidian','warn');return setView('settings');}
+      if(!S.state.obsidian||!S.state.vault){toast('请先配置并启用 Obsidian','warn');return workspace.openPreferences('connect');}
       const result=await call('vault',{id:val});return toast('已保存到 '+result.path,'ok');
     }
     if(act==='rename'){
@@ -263,6 +340,8 @@ const studio = (() => {
   async function enter(view){
     seq++;
     $('rCrumb').textContent=S.state.topic+'　 /　 '+(labels[view]||{settings:'偏好设置',reader:'阅读',guide:'使用指南'}[view]||'');
+    workspace.updateSidebar();
+    if(view==='home'||view==='qa') $('rCrumb').textContent='研究工作台'+(workspace.name?'　 /　 '+workspace.name:'')+(view==='qa'?'　 /　 当前对话':'');
     $('rApi').title=S.state.key_ok?'模型已配置，打开偏好设置':'填写接口地址、模型名和密钥';
     try {
       if(view==='home'){if(current) draft='';current=null;await home();}
@@ -271,5 +350,5 @@ const studio = (() => {
       if(view==='usage') await usage();
     } catch(e){err(e);}
   }
-  return {mount,enter,reset,libraryChanged};
+  return {mount,enter,reset,libraryChanged,begin,browse,call,openRecord,list};
 })();

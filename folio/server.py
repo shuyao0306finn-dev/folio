@@ -203,6 +203,9 @@ def state_payload(cfg_path: str) -> dict:
     papers = []
     for slug, paper in state.papers.items():
         detail = {stage: _stage_detail(state, slug, stage) for stage in STAGES}
+        has_md = cfg.md_path(slug, paper, "md").is_file()
+        if detail["convert"]["ok"] and not has_md:
+            detail["convert"].update(ok=False, error="正文文件缺失，请重新转换 PDF")
         user = notes.load_user(cfg, slug)
         archive_entry = detail.get("archive") or {}
         papers.append(
@@ -224,7 +227,7 @@ def state_payload(cfg_path: str) -> dict:
                 "stages": detail,
                 "confidence": (state.stage(slug, "summarize") or {}).get("confidence"),
                 "error": next((info.get("error") for info in detail.values() if info.get("error")), None),
-                "has_md": cfg.md_path(slug, paper, "md").exists(),
+                "has_md": has_md,
                 "has_zh": cfg.md_path(slug, paper, "zh").exists(),
                 "has_summary": _valid_summary(cfg, slug, paper),
                 "template": paper.get("template") or default_tpl,

@@ -358,9 +358,7 @@ def summarize(
             out = cfg.md_path(slug, paper, "summary", fresh=True)
             out.write_text(render(cfg, paper, data, tpl), encoding="utf-8")
             history.snapshot(cfg, slug, paper, "summary", out.read_text(encoding="utf-8"), getattr(llm, "model", ""))
-            legacy = cfg.md_dir / f"{slug}.summary.md"
-            if legacy != out and legacy.exists():
-                legacy.unlink(missing_ok=True)
+            cfg.cleanup_legacy(slug, "summary", out)
         except (LLMError, ValueError) as exc:
             state.mark(slug, "summarize", ok=False, error=reason(exc))
             stats["failed"] += 1
